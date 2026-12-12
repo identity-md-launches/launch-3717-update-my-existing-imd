@@ -15,6 +15,7 @@ import abiJson from "../../public/abi/ImdChristmasTreeV3.json";
 import manifest from "../../deployment/mainnet.json";
 import { checkReferrer, judgingPhase, readAccount, readTree, sendTx, winnerRows, type TxPhase } from "../../src/chain";
 import { refSplit } from "../../src/ui/refsplit";
+import { REQUIRED_GATES } from "../../src/release";
 import { explainError } from "../../src/lib";
 import type { Runtime } from "../../src/config";
 
@@ -36,7 +37,9 @@ const signer = privateKeyToAccount(SIGNER_KEY);
 
 const chain = { ...mainnet, rpcUrls: { default: { http: [URL_] } } };
 const rt: Runtime = {
-  manifest: { ...(manifest as Record<string, unknown>), version: 1, assets: [] } as never, chain, address: ADDRESS, abi, explorer: "https://etherscan.io", rpcUrls: [URL_],
+  manifest: { ...(manifest as Record<string, unknown>), version: 1, assets: [],
+    // TEST ONLY: the shipped record is closed; a fork needs a pretend-open one to exercise buying
+    release: { releasedAt: "TEST", checkedAt: "TEST", block: null, ready: true, salesAuthorized: true, serviceUrl: "https://judging.test.invalid", gates: REQUIRED_GATES.map((id) => ({ id, label: id, status: "verified", evidence: "SIMULATED on a local fork", missing: null })) } } as never, chain, address: ADDRESS, abi, explorer: "https://etherscan.io", rpcUrls: [URL_],
 };
 let anvil: ChildProcess;
 let client: PublicClient;
@@ -55,7 +58,10 @@ describe.skipIf(!RUN)("mainnet fork: paid wishes, settlement, claims", () => {
     const rpc = process.env.IMD_MAINNET_RPC ?? "https://ethereum-rpc.publicnode.com";
     anvil = spawn("anvil", ["--fork-url", rpc, "--port", String(PORT), "--chain-id", "1", "--silent"], { stdio: "ignore" });
     client = createPublicClient({ chain, transport: http(URL_) }) as PublicClient;
-    for (let i = 0; i < 120; i++) { try { await client.getBlockNumber(); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
+    for (let i = 0; i < 120; i++) { try { await client.getBlockNumber({ cacheTime: 0 }); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
+    // The contract emitted no events on mainnet before the fork (verified: no wishes, no settlement), so log scans start
+    // at the fork head; this keeps eth_getLogs within the upstream provider's range limit. Test configuration only.
+    (rt.manifest as { deployBlock: number }).deployBlock = Number(await client.getBlockNumber({ cacheTime: 0 })) + 1;
     for (const a of [alice, bob, carol]) await test.setBalance({ address: a.address, value: parseEther("10") });
     await test.setBalance({ address: OWNER, value: parseEther("1") });
     await test.impersonateAccount({ address: OWNER });
@@ -123,7 +129,7 @@ describe.skipIf(!RUN)("mainnet fork: paid wishes, settlement, claims", () => {
     const t = await readTree(client, rt);
     expect(judgingPhase(t)).toBe("awaiting-verdict");
     // build and sign the attestation with the fork-only test signer
-    const head = await client.getBlockNumber();
+    const head = await client.getBlockNumber({ cacheTime: 0 });
     const fromBlock = head - 2n, toBlock = head - 1n;
     const doc = await client.readContract({ address: ADDRESS, abi, functionName: "questionDocument", args: [fromBlock, toBlock] }) as string;
     const ids = [4n, 1n, 3n, 2n];
@@ -148,7 +154,7 @@ describe.skipIf(!RUN)("mainnet fork: paid wishes, settlement, claims", () => {
     const c = await phasesOf(wallet(alice), { label: "Claim", functionName: "claim" });
     expect(c.seen.at(-1)?.phase).toBe("done");
     await mine();
-    expect((await readAccount(client, rt, alice.address, await client.getBlockNumber())).claimable).toBe(0n);
+    expect((await readAccount(client, rt, alice.address, await client.getBlockNumber({ cacheTime: 0 }))).claimable).toBe(0n);
     // claiming again fails in simulation with a plain reason
     await expect(phasesOf(wallet(alice), { label: "Claim", functionName: "claim" })).rejects.toSatisfy((e) => /nothing to claim/i.test(explainError(e)));
   }, 120_000);

@@ -1,6 +1,6 @@
 # DESIGN.md: IMD Christmas Tree (V3 mainnet)
 
-Taken from the final source (`web/src/styles.css`, `web/src/App.tsx`, `web/src/ui/*`). The existing site's visual system stays as it was. This release adds the Wishes, Judging and Owner panels, built from the same tokens.
+Taken from the final source (`web/src/styles.css`, `web/src/App.tsx`, `web/src/ui/*`). The existing site's visual system stays as it was. This release adds the readiness list, the judging request panel, the full-wish summary and a labelled allocation bar, all built from the same tokens.
 
 ## Direction
 
@@ -12,6 +12,7 @@ A night courtyard around a lit 3D fir. The WebGL scene fills the whole viewport 
 | --- | --- | --- |
 | `--bg` | `#041611` | Page and canvas background, theme-color |
 | `--surface` | `rgba(6, 20, 14, 0.94)` | Panel, sheet, camera bar, gift strip |
+| `--surface-solid` | `#07160f` | Sticky panel heading, opaque because text scrolls under it |
 | `--surface-2` | `#0c2218` | Cards, active tab |
 | `--line` | `#1f4434` | 1px rings, dividers, sheet handle |
 | `--text` | `#eef3ee` | Body text, focus ring |
@@ -40,12 +41,22 @@ A night courtyard around a lit 3D fir. The WebGL scene fills the whole viewport 
 - **Header (`.top`)**: brand (favicon and h1), the Guide link (ghost button) and the single wallet control (`ConnectSheet`): Connect, then the short address with Disconnect, or "Switch to Ethereum" on another chain.
 - **Buttons (`.btn`)**: at least 44px tall, 8×16 padding. Hover is lighter (`#123226`), pressed lighter again (`#184130`), disabled at 60% opacity, and `:focus-visible` shows a 2px `--text` ring offset 2px. `.btn-primary` is gold on `#1a1203`.
 - **Connect sheet**: a native `<dialog>` with rows for EIP-6963 wallets, Coinbase Wallet, and the "Open in" wallet links on phones. It closes with ×, Escape or the backdrop. No relay and no project ID.
-- **Gift strip (`.strip`)**: the mainnet gift pool in ETH, ornaments out of 10,000, the paid wish count and a round pill ("Sales closed: judging pending", "Sales open", "Sales ended, judging", "Settled"). If the read fails it says "Gift pool unavailable" with Retry, never 0. A read older than 75s is marked stale.
-- **Panel (`.panel`)**: a sticky heading with ×, then visitor tabs (Hang, Find, Wishes, Refer, Account) and tool tabs (Judging, Rules & data, Export, Guide, plus Owner only for the owner's wallet). Tabs are 44px pills; the active tab has a gold underline.
-- **Hang**: ornament tiles (7 kinds with prices), colour swatches, choosing a branch on the tree, a required 280-byte wish, the referrer line with eligibility, Advanced (slot and referrer), the summary and Buy. Buy explains why it is disabled in the line beside it.
+- **Gift strip (`.strip`)**: the mainnet gift pool in ETH, ornaments out of 10,000, the paid wish count and a round pill ("Sales closed: judging pending", "Sales not opened yet", "Sales open", "Purchases off on this site", "Sales ended: judging pending", "Sales ended: no wishes", "Settled"), derived from the contract read. If the read fails it says "Gift pool unavailable" with Retry, never 0. A read older than 75s is marked stale.
+- **Panel (`.panel`)**: a sticky opaque heading with ×, then visitor tabs (Hang, Find, Wishes, Refer, Account) and tool tabs (Judging, Rules & data, Export, Guide, plus Owner only for the owner's wallet). Changing tab scrolls the panel to its top. Tabs are 44px pills; the active tab has a gold underline.
+- **Hang**: ornament tiles (7 kinds with prices), colour swatches, choosing a branch on the tree, a required 280-byte wish, the referrer line with eligibility, Advanced (slot and referrer), the summary and Buy. The summary shows the whole wish (`.wish-full`, wraps anywhere, never clamped). Buy explains why it is disabled in the line above it.
 - **Wishes / Judging lists (`.wish-list`)**: rows separated by `--line`. Each shows its ID, slot, author link and the wish text with `pre-wrap`. Winners get a gold ID and the label "verified winner".
+- **Readiness (`.gates`)**: a dated count of verified checks, then a disclosure with every check, open ones first. Each row has its name, Verified / Not verified / Missing in words as well as colour, and what is missing.
+- **Request judging (`JudgingService`)**: says no service is hosted while `serviceUrl` is null. Otherwise it goes from request to fee table to "Approve and pay", which asks for two signatures. The pay button disappears once a payment is sent.
+- **Allocation bar (`.split`, `.split-key`)**: an unlabelled bar with a 2px gap between parts, and a legend below with each share in full. A 5% slice cannot hold text on a phone.
+- **Guide status**: read from the contract when the Guide opens. Values say "Reading…" or "Unavailable", never 0. Dated release notes sit in their own section, marked as static.
 - **Status notes**: `.note` (muted, 13px), `.note.err` with `role="alert"` for unavailable reads, and `.note.warn` for the judging-pending phase.
 - **Tx card (`.card.tx`)**: walks simulating → confirm in wallet → pending (explorer link) → done (summaries from events) / reverted / cancelled / replaced / error. A pending hash is kept in localStorage and resumed after a reload.
+
+- **Stale data notice (`[data-testid=public-stale]`)**: a `.note.err` with `role="alert"` at the top of the open sheet on every public-data panel (except Wishes, which has its own). It shows the failed read, the retained block and UTC time, says "older snapshot, not current", and has a Refresh link. The footer then says "Older snapshot (latest read failed) at block N".
+- **Goal review card (`[data-testid=goal-review]`)**: a `.card` region under Operator › Import operator files. It shows the requestKey, objective, the 50 task keys, projection URL and hash, output, workers, the active attempt and the frozen rubric in a `<details>`, then whether the returned Goal ID is admitted for that request with the fee paid.
+- **Precondition lists (`.pre li`)**: `overflow-wrap: anywhere; min-width: 0`, so full addresses and hashes wrap inside the 320px sheet and never scroll it sideways.
+- **Owner steps list (`[data-testid=owner-steps]`)**: an `<ol class="steps">` of eight `.step` items in deployed order: freeze terms, open sales, launch Goal, validate 50 reports, startAttempt, bindGoal, settle, claim. Each item shows a bold title, a Done / Ready to review / Blocked state in `.ok` or `.warn`, the ABI signature in `.mono.small` (or "Off-chain step" for the Goal and validation steps), a `.pre` checklist with ✓/✗ plus text so status never depends on colour alone, a `.hint` note, and a full-width `.btn` for contract steps.
+- **Judging Goal section (`<details class="advanced">`, "Judging Goal: launch and validate before binding")**: a numbered `.hint` list of the three steps, the "Download projection" `.btn`, a labelled "Projection URL" input, the "Build Goal body" `.btn.wide`, the generated body in `pre.code` with a download button, a labelled "Launched Goal ID" input, then "Fetch IMD records" (`.btn`) and "Check 50 reports" (`.btn.btn-primary`) side by side in `.row-between`. Results use `.note.ok` / `.note.warn`. When the gate fails, a `.note.err` with `role=alert` (`[data-testid=recovery]`) explains the recovery path.
 
 ## Responsive behaviour
 

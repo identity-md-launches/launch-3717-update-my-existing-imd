@@ -2,6 +2,7 @@
 :root {
   --bg: #041611;
   --surface: rgba(6, 20, 14, 0.94);
+  --surface-solid: #07160f; /* sticky headings: text scrolls under them */
   --surface-2: #0c2218;
   --line: #1f4434;
   --text: #eef3ee;
@@ -57,7 +58,7 @@ p { margin: 0 0 8px; }
    covering the panel's top padding (--panel-pad) so content never shows above it. */
 .panel { --panel-pad: 16px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; top: calc(-1 * var(--panel-pad)); z-index: 2;
-  margin: calc(-1 * var(--panel-pad)) calc(-1 * var(--panel-pad)) 0; padding: var(--panel-pad) var(--panel-pad) 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  margin: calc(-1 * var(--panel-pad)) calc(-1 * var(--panel-pad)) 0; padding: var(--panel-pad) var(--panel-pad) 8px; background: var(--surface-solid); border-bottom: 1px solid var(--line); }
 .panel-head h2 { margin: 0; font-size: var(--fs-xl); color: var(--gold); }
 .panel-head h2:focus { outline: none; }
 .panel-head h2:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
@@ -107,7 +108,8 @@ input:hover, select:hover, textarea:hover { border-color: #2f6650; }
 /* The summary is a section of the panel, not a card inside it: a divider above, no second surface. */
 .summary { padding: 12px 0 0; border-top: 1px solid var(--line); }
 .summary h3 { margin: 0; color: var(--gold); }
-.clip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+/* the whole wish, exactly as it will be recorded, before the buyer signs */
+.wish-full { white-space: pre-wrap; overflow-wrap: anywhere; }
 .row-gap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pending { color: var(--gold); }
 
@@ -262,7 +264,7 @@ progress.scan { width: 100%; height: 6px; accent-color: var(--gold); }
 /* How it works: a plain readable page */
 .guide { position: fixed; inset: 0; overflow-y: auto; background: radial-gradient(ellipse at top, #0c2a1d, var(--bg) 60%); }
 .guide-top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); background: rgba(4, 22, 17, 0.94); border-bottom: 1px solid var(--line); }
+  padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); background: var(--bg); border-bottom: 1px solid var(--line); }
 .guide-body { max-width: 68ch; margin: 0 auto; padding: 24px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left)); }
 .guide-body h1 { font-size: var(--fs-xxl); color: var(--gold); margin-bottom: 12px; }
 .guide-body h2 { font-size: var(--fs-xl); margin: 28px 0 8px; scroll-margin-top: 72px; }
@@ -276,9 +278,12 @@ progress.scan { width: 100%; height: 6px; accent-color: var(--gold); }
 .guide-kinds li { display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 8px; border-radius: 10px; background: var(--surface-2); }
 .guide-kinds svg { grid-row: span 2; }
 .guide-kinds .num { color: var(--gold); font-size: var(--fs-s); }
-.split { display: flex; height: 36px; border-radius: 10px; overflow: hidden; margin: 8px 0 12px; font-size: var(--fs-s); font-weight: 600; }
-.split span { display: flex; align-items: center; padding: 0 8px; white-space: nowrap; overflow: hidden; }
-.s-gift { background: var(--emerald); color: #04140d; } .s-ref { background: var(--gold); color: #1a1203; } .s-founder { background: #2f6650; } .s-ops { background: #1f4434; }
+/* the bar carries no text: a 5% slice cannot hold a label on a phone. The legend below names every share in full. */
+.split { display: flex; gap: 2px; height: 20px; border-radius: 10px; overflow: hidden; margin: 8px 0; }
+.split-key { list-style: none; padding: 0 !important; margin: 0 0 12px; display: grid !important; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 4px 16px !important; font-size: var(--fs-s); }
+.split-key li { display: flex; align-items: center; gap: 8px; }
+.split-key i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.s-gift { background: var(--emerald); } .s-ref { background: var(--gold); } .s-founder { background: #8fb7a3; } .s-ops { background: #7f9fd6; }
 .guide-table { width: 100%; border-collapse: collapse; font-size: var(--fs-s); margin-bottom: 8px; }
 .guide-table th, .guide-table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
 .guide-table thead th { color: var(--muted); font-weight: 600; }
@@ -296,3 +301,21 @@ code { font-family: var(--mono); font-size: 0.92em; background: var(--surface-2)
 .wish-list li.won .wish-meta strong { color: var(--gold); }
 .wish-meta { font-size: var(--fs-s); color: var(--muted); }
 .wish-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.list li > .wish-text { display: block; margin-bottom: 8px; }
+.gates { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; font-size: var(--fs-s); }
+.gates li { display: flex; flex-wrap: wrap; gap: 2px 8px; justify-content: space-between; }
+.gates strong { font-weight: 600; } .gates .hint { flex-basis: 100%; overflow-wrap: anywhere; }
+
+/* Operator review: ordered owner steps, checks, imports and the continuation request */
+.ops { display: flex; flex-direction: column; gap: 10px; }
+.ops .row-between { gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.steps { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.step { padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); }
+.step.done { box-shadow: inset 3px 0 0 var(--emerald); }
+.step p { margin: 0 0 4px; }
+.pre li { overflow-wrap: anywhere; min-width: 0; }
+.pre { margin: 4px 0; padding: 0; list-style: none; font-size: var(--fs-s); display: flex; flex-direction: column; gap: 2px; }
+.small { font-size: var(--fs-s); }
+.wrap, .blocking li { overflow-wrap: anywhere; }
+.code { margin: 8px 0 0; font-family: var(--mono); font-size: var(--fs-s); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-2); padding: 8px; border-radius: 8px; max-height: 240px; overflow: auto; }
+.file input[type="file"] { font-size: var(--fs-s); min-height: 44px; color: var(--text); }

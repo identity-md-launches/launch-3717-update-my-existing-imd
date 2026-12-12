@@ -3,8 +3,11 @@
 // exported imd-deployment.json, which the build generates from the attested handoff. Only
 // presentation constants and the bundled asset paths live in this file. No keys, no private RPCs.
 import { defineChain, type Abi, type Address, type Chain } from "viem";
+import type { ReleaseRecord } from "./release";
 
 export const SITE_NAME = "IMD Christmas Tree";
+/** The published address. Referral links and share metadata always use it, whatever gateway served the page. */
+export const CANONICAL_URL = "https://christmastree.imd.site/";
 export const SITE_DESCRIPTION = "Hang a paid ornament with a wish on a shared 3D fir on Ethereum. Up to ten judged wishes share the gift pool.";
 
 export const DEPLOYMENT_URL = "./imd-deployment.json";
@@ -62,6 +65,8 @@ export interface DeploymentManifest {
   assets: { path: string; sha256: string }[];
   network?: NetworkBlock;
   walletAddChain?: Record<string, unknown> & { chainId: string };
+  /** Readiness and sales authorisation of this release. Absent means closed. */
+  release?: ReleaseRecord;
 }
 export interface Runtime {
   manifest: DeploymentManifest;

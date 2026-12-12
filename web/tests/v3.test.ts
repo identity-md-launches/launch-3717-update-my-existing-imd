@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { judgingPhase, readTree, winnerRows, type TreeState } from "../src/chain";
 import { roundStatus, stripView } from "../src/ui/GiftStrip";
 import { refSplit } from "../src/ui/refsplit";
-import { canDispatch } from "../src/release";
+import { canDispatch, closedReason, purchasesAllowed, releaseProblems, REQUIRED_GATES, type ReleaseRecord } from "../src/release";
+import { referralLink } from "../src/ui/draft";
+import readiness from "../deployment/readiness.json";
 import { uuidToBytes16 } from "../src/lib";
 import abi from "../public/abi/ImdChristmasTreeV3.json";
 import type { Runtime } from "../src/config";
@@ -44,7 +46,7 @@ describe("gift strip", () => {
     expect(stripView({ tree: null, error: "boom", lastOk: null, fixture: false }).phase).toBe("error");
   });
   it("labels closed sales with pending judging", () => {
-    expect(roundStatus({ salesOpened: false, salesOpen: false, deadline: 1798761600n, blockTime: 1n, settled: false, oracleSigner: ZERO }).label).toBe("Sales closed: judging pending");
+    expect(roundStatus({ salesOpened: false, salesOpen: false, deadline: 1798761600n, blockTime: 1n, settled: false, wishCount: 0n }).label).toBe("Sales closed: judging pending");
   });
 });
 
@@ -60,10 +62,48 @@ describe("referral split", () => {
 });
 
 describe("release gating", () => {
-  it("never dispatches sales activation, terms or settlement", () => {
-    for (const f of ["openSales", "setJudgingTerms", "settle", "submitWish", "refund"]) expect(canDispatch(f)).toBe(false);
-    for (const f of ["buy", "claim", "startAttempt", "bindGoal"]) expect(canDispatch(f)).toBe(true);
-    expect(canDispatch("buy", true)).toBe(false);
+  it("never dispatches sales activation or terms while gates are open; settle only through the verified review", () => {
+    for (const f of ["openSales", "setJudgingTerms", "submitWish", "refund"]) expect(canDispatch(f)).toBe(false);
+    for (const f of ["claim", "startAttempt", "bindGoal", "settle"]) expect(canDispatch(f)).toBe(true);
+    expect(canDispatch("claim", true)).toBe(false);
+  });
+  it("terms need every gate verified; opening sales also needs the owner's authorisation", () => {
+    expect(canDispatch("setJudgingTerms", false, rec({ salesAuthorized: false }))).toBe(true);
+    expect(canDispatch("openSales", false, rec({ salesAuthorized: false }))).toBe(false);
+    expect(canDispatch("openSales", false, rec({}))).toBe(true);
+    expect(canDispatch("setJudgingTerms", false, rec({ gates: all().map((g, i) => i ? g : { ...g, status: "missing" as const, evidence: null }) }))).toBe(false);
+  });
+  const gate = (status: "verified" | "missing", id = "x") => ({ id, label: "x", status, evidence: status === "verified" ? "TEST evidence" : null, missing: null });
+  const all = () => REQUIRED_GATES.map((id) => gate("verified", id));
+  const rec = (o: Partial<ReleaseRecord>): ReleaseRecord => ({ releasedAt: "", checkedAt: "", block: null, ready: true, salesAuthorized: true, serviceUrl: "https://judging.test.example", gates: all(), ...o });
+  const open = { salesOpened: true, salesOpen: true, blockTime: 1n, deadline: 1798761600n };
+  it("buys only with every gate verified and the owner's authorisation, whatever the contract says", () => {
+    expect(canDispatch("buy")).toBe(false);
+    expect(canDispatch("buy", false, rec({ salesAuthorized: false }))).toBe(false);
+    expect(canDispatch("buy", false, rec({ ready: false }))).toBe(false);
+    expect(canDispatch("buy", false, rec({ gates: [...all().slice(1), gate("missing", "contract")] }))).toBe(false);
+    expect(canDispatch("buy", false, rec({ gates: [] }))).toBe(false);
+    expect(canDispatch("buy", false, rec({}))).toBe(true);
+    expect(closedReason(open, rec({ salesAuthorized: false }))).toMatch(/owner has not authorised/);
+    expect(closedReason(open, rec({}))).toBeNull();
+    expect(closedReason(null, rec({}))).toMatch(/unavailable/);
+  });
+  it("refuses a truncated, repeated or service-less record at runtime and at build time", async () => {
+    const contractOnly = { ...rec({}), gates: [(readiness as unknown as ReleaseRecord).gates.find((g) => g.id === "contract")!], serviceUrl: null };
+    const truncated = [contractOnly, rec({ gates: all().slice(1) }), rec({ gates: [...all(), gate("verified", "contract")] }), rec({ serviceUrl: null }),
+      rec({ serviceUrl: "http://judging.test.example" }), rec({ gates: all().map((g) => ({ ...g, evidence: null })) }), rec({ gates: [...all(), gate("verified", "extra")] })];
+    for (const r of truncated) {
+      expect(canDispatch("buy", false, r)).toBe(false);
+      expect(closedReason(open, r)).not.toBeNull();
+    }
+    expect(releaseProblems(contractOnly)).toContain("no HTTPS judging service URL");
+  });
+  it("ships closed", () => {
+    expect(purchasesAllowed(readiness as unknown as ReleaseRecord)).toBe(false);
+    expect(closedReason({ ...open, salesOpen: false, salesOpened: false }, readiness as unknown as ReleaseRecord)).toMatch(/readiness checks are still open/);
+  });
+  it("uses the published hostname in referral links", () => {
+    expect(referralLink("0x1111111111111111111111111111111111111111")).toBe("https://christmastree.imd.site/?ref=0x1111111111111111111111111111111111111111");
   });
   it("converts Goal UUIDs to bytes16 and refuses nil or malformed ones", () => {
     expect(uuidToBytes16("0123abcd-0000-4000-8000-00000000000f")).toBe("0x0123abcd00004000800000000000000f");

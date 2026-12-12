@@ -168,7 +168,7 @@ export async function sendTx(
   client: PublicClient, wallet: WalletClient, rt: Runtime, req: TxRequest, onPhase: (p: TxPhase) => void,
   canSign: () => boolean = () => true,
 ): Promise<TransactionReceipt | null> {
-  if (!canDispatch(req.functionName)) throw new Error("This site does not send that transaction.");
+  if (!canDispatch(req.functionName, false, rt.manifest.release)) throw new Error("This site does not send that transaction.");
   const account = wallet.account!;
   onPhase({ phase: "simulating", label: req.label });
   const { request } = await client.simulateContract({

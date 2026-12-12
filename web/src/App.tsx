@@ -1,22 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccount, useWalletClient } from "wagmi";
-import { parseEther, type Address, type PublicClient } from "viem";
+import { OperatorPanel } from "./operator/OperatorPanel";
+import { parseEther, type Address, type PublicClient, type WalletClient } from "viem";
 import { DEADLINE, INTENDED_JUDGES, KINDS, MODEL_CREDIT, MODEL_LOD_URLS, NOTICES_URL, REFRESH_MS, SLOT_FILE_URL, type Runtime } from "./config";
 import { checkReferrer, judgingPhase, makePublicClient, readAccount, readTree, sendTx, switchToChain, watchTx, winnerRows, type AccountState, type Eip1193, type Ornament, type Phase, type RefCheck, type TreeState, type TxPhase, type TxRequest, type WatchedTx } from "./chain";
-import { colorToHex, explainError, formatEth, formatUtc, hexToColor, sha256Hex, short, utf8Bytes, uuidToBytes16, validAddress, ZERO, ZERO32 } from "./lib";
+import { colorToHex, explainError, formatEth, formatUtc, hexToColor, sha256Hex, short, utf8Bytes, validAddress, ZERO, ZERO32 } from "./lib";
 import { TreeScene, type ViewName } from "./scene/TreeScene";
 import { fixtureOrnaments, loadSlots, parseSlot, type LoadedSlots } from "./scene/slots";
-import { canDispatch, JUDGING_PENDING } from "./release";
+import { canDispatch, closedReason, openGates, purchasesAllowed } from "./release";
 import { ConnectSheet } from "./wallet/ConnectSheet";
 import { GiftStrip } from "./ui/GiftStrip";
+import { JudgingService } from "./ui/JudgingService";
 import { refSplit as refSplitCore, type RefState } from "./ui/refsplit";
 import { SerialRead } from "./serial";
 import { OrnamentIcon } from "./ui/OrnamentIcon";
 import { cacheKey, EarningsTracker, localStore, type EarningsState } from "./referrals";
 import { loadDraft, referralLink, saveDraft, syncRefInUrl, type Draft } from "./ui/draft";
 
-type Tab = "hang" | "find" | "wishes" | "refer" | "account" | "rules" | "judging" | "setup" | "export";
-const TAB_TITLES: Record<Tab, string> = { hang: "Hang an ornament", find: "Find an ornament", wishes: "Paid wishes", refer: "Your referral link", account: "Your balances", rules: "Rules and public data", judging: "Judging status", setup: "Owner controls", export: "Export wishes" };
+type Tab = "hang" | "find" | "wishes" | "refer" | "account" | "rules" | "judging" | "setup" | "export" | "operator";
+const TAB_TITLES: Record<Tab, string> = { hang: "Hang an ornament", find: "Find an ornament", wishes: "Paid wishes", refer: "Your referral link", account: "Your balances", rules: "Rules and public data", judging: "Judging status", setup: "Owner controls", export: "Export wishes", operator: "Operator review" };
 const PENDING_KEY = "imd-tree-pending-tx";
 const NARROW = "(max-width: 760px)";
 /** Phones held sideways: the panel is a short side panel, not a bottom sheet. Must match the CSS rule in styles.css. */
@@ -66,6 +68,8 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   const [accountRetry, setAccountRetry] = useState(0);
   const [sceneMsg, setSceneMsg] = useState("Loading the tree…");
   const [tab, setTab] = useState<Tab>("hang");
+  const panelEl = useRef<HTMLElement>(null);
+  useEffect(() => { if (panelEl.current) panelEl.current.scrollTop = 0; }, [tab]); // a new tab starts at its top
   const [selected, setSelected] = useState<number | null>(null);
   /** Slots under an ambiguous tap, nearest first; the visitor picks one. */
   const [choices, setChoices] = useState<number[] | null>(null);
@@ -344,7 +348,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   const busy = txLock.current || (tx != null && ["simulating", "signing", "pending", "replaced"].includes(tx.phase));
 
   const run = async (req: TxRequest) => {
-    if (!canDispatch(req.functionName, FIXTURE) || !wallet || !ready || txLock.current) return;
+    if (!canDispatch(req.functionName, FIXTURE, rt.manifest.release) || !wallet || !ready || txLock.current) return;
     txLock.current = true;
     let submitted = false;
     try {
@@ -398,7 +402,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   }, [draft.slot, draft.kind, draft.color, draftTaken, slots]);
 
   const visitorTabs: [Tab, string][] = [["hang", "Hang"], ["find", "Find"], ["wishes", "Wishes"], ["refer", "Refer"], ["account", "Account"]];
-  const toolTabs: [Tab, string][] = [["judging", "Judging"], ["rules", "Rules & data"], ["export", "Export"], ...(isOwner ? [["setup", "Owner"]] as [Tab, string][] : [])];
+  const toolTabs: [Tab, string][] = [["judging", "Judging"], ["rules", "Rules & data"], ["export", "Export"], ["operator", "Operator"], ...(isOwner ? [["setup", "Owner"]] as [Tab, string][] : [])];
   const pickView = (v: ViewName, animate = true) => { setView(v); setSelected(null); scene.current?.setView(v, animate); };
 
   return (
@@ -435,7 +439,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
         </span>
       </div>}
 
-      <section className="panel" id="panel" aria-labelledby="panel-title" hidden={!open} data-testid="panel">
+      <section className="panel" id="panel" ref={panelEl} aria-labelledby="panel-title" hidden={!open} data-testid="panel">
         <div className="panel-head">
           <h2 id="panel-title" ref={headingRef} tabIndex={-1}>{TAB_TITLES[tab]}</h2>
           <button className="x" aria-label="Close the panel" aria-controls="panel" aria-expanded={open} onClick={closePanel} data-testid="close-panel">×</button>
@@ -443,7 +447,9 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
         <nav className="tabs" aria-label="Visitor sections">
           {visitorTabs.map(([id, label]) => <button key={id} className={tab === id ? "tab on" : "tab"} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{label}</button>)}
         </nav>
-        {publicError && !tree && <p className="note err" role="alert">Mainnet data unavailable: {publicError} <button className="link" onClick={() => void refresh()}>Retry</button></p>}
+        {publicError && (!tree || tab !== "wishes") && <p className="note err" role="alert" data-testid="public-stale">{tree && !FIXTURE
+          ? <>Stale: the latest mainnet read failed ({publicError}). Everything below is an older snapshot from block {tree.blockNumber.toString()} ({formatUtc(tree.blockTime)}), not current.</>
+          : <>Mainnet data unavailable: {publicError}</>} <button className="link" onClick={() => void refresh(true)}>Refresh</button></p>}
 
         {choices && <section className="card" aria-label="Choose an ornament" data-testid="pick-choices">
           <div className="row-between"><h3>Which {picking ? "branch" : "ornament"}?</h3><button className="x" aria-label="Close the choices" onClick={() => setChoices(null)}>×</button></div>
@@ -459,19 +465,21 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
           })}</div>
         </section>}
         {sel && <SelectedCard o={sel} rt={rt} onClose={() => setSelected(null)} />}
-        {tx && <TxStatus tx={tx} rt={rt} onClose={() => setTx(null)} busy={busy} />}
+        {tx && <TxStatus tx={tx} rt={rt} onClose={() => setTx(null)} busy={busy} client={client} />}
 
         {tab === "hang" && <HangPanel rt={rt} tree={tree} slots={slots} ready={ready} isConnected={isConnected} wrongChain={wrongChain} slotVerified={slotVerified}
           draft={draft} setDraft={setDraft} taken={draftTaken} startPicking={startPicking} picking={picking} focus={(n) => { setSelected(n); scene.current?.focusSlot(n); }}
-          refCheck={refCheck} setRefCheck={setRefCheck} retryRef={retryRef} refEdit={refEdit} setRefEdit={setRefEdit} removeRef={removeRef} badRef={badRef} busy={busy} address={address} client={client} run={run} />}
+          refCheck={refCheck} setRefCheck={setRefCheck} retryRef={retryRef} refEdit={refEdit} setRefEdit={setRefEdit} removeRef={removeRef} badRef={badRef} busy={busy} address={address} client={client} run={run}
+          viewJudging={() => { setTab("judging"); headingRef.current?.focus(); }} />}
         {tab === "find" && <FindPanel tree={tree} acct={acct} acctError={accountError} onRetry={retryAccount} isConnected={!FIXTURE && isConnected} go={go} />}
-        {tab === "wishes" && <WishesPanel rt={rt} tree={tree} error={publicError} go={go} />}
+        {tab === "wishes" && <WishesPanel rt={rt} tree={tree} error={publicError} go={go} onRetry={() => void refresh(true)} />}
         {tab === "refer" && <ReferPanel rt={rt} client={client} tree={tree} acct={acct} acctError={accountError} onRetry={retryAccount} address={isConnected ? address : undefined} draft={draft} refEdit={refEdit} removeRef={removeRef} retryRef={retryRef} refCheck={refCheck} />}
         {tab === "account" && <AccountPanel tree={tree} acct={acct} error={accountError} onRetry={retryAccount} ready={ready} isConnected={!FIXTURE && isConnected} busy={busy} run={run} address={address} />}
         {tab === "rules" && (FIXTURE ? <section><p className="note">Fixture view: the contract is not read here. Open the site without <span className="mono">?fixture</span> to see the live terms.</p></section> : <RulesPanel rt={rt} tree={tree} error={publicError} slots={slots} />)}
-        {tab === "judging" && <JudgingPanel rt={rt} tree={tree} error={publicError} ready={ready} busy={busy} run={run} isOwner={isOwner} />}
-        {tab === "setup" && tree && isOwner && <OwnerPanel tree={tree} ready={ready} busy={busy} run={run} />}
+        {tab === "judging" && <JudgingPanel rt={rt} tree={tree} error={publicError} ready={ready} busy={busy} run={run} isOwner={isOwner} wallet={wallet} />}
+        {tab === "setup" && tree && isOwner && <OwnerPanel rt={rt} tree={tree} ready={ready} busy={busy} run={run} toOperator={() => { setTab("operator"); headingRef.current?.focus(); }} />}
         {tab === "export" && <ExportPanel rt={rt} tree={tree} />}
+        {tab === "operator" && (FIXTURE ? <section><p className="note">Fixture view: operator review reads the live contract. Open the site without <span className="mono">?fixture</span>.</p></section> : <OperatorPanel rt={rt} client={client} tree={tree} error={publicError} address={isConnected ? address : undefined} scope={accountScope} claimable={acct?.claimable ?? null} ready={ready} busy={busy} run={run} />)}
 
         <nav className="tools" aria-label="Public data and tools">
           <span className="hint">Public data and tools</span>
@@ -479,13 +487,13 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
             <a className="tab" href="#guide" onClick={(e) => { e.preventDefault(); onGuide(); }}>Guide</a></div>
         </nav>
         <footer className="foot">
-          {tree && !FIXTURE && <p>Confirmed state at block <a href={`${rt.explorer}/block/${tree.blockNumber}`} target="_blank" rel="noreferrer">{tree.blockNumber.toString()}</a> on {rt.chain.name}. Contract <a className="mono" href={`${rt.explorer}/address/${rt.address}`} target="_blank" rel="noreferrer">{short(rt.address)}</a>.</p>}
+          {tree && !FIXTURE && <p>{publicError ? "Older snapshot (latest read failed) at block" : "Confirmed state at block"} <a href={`${rt.explorer}/block/${tree.blockNumber}`} target="_blank" rel="noreferrer">{tree.blockNumber.toString()}</a> on {rt.chain.name}. Contract <a className="mono" href={`${rt.explorer}/address/${rt.address}`} target="_blank" rel="noreferrer">{short(rt.address)}</a>.</p>}
           <p>Tree: <a href={MODEL_CREDIT.url} target="_blank" rel="noreferrer">{MODEL_CREDIT.title} by {MODEL_CREDIT.author}</a>, <a href={MODEL_CREDIT.licenseUrl} target="_blank" rel="noreferrer">{MODEL_CREDIT.license}</a>. Modified: compressed, textures re-encoded to WebP, simplified for distance, recoloured, ornaments added. Courtyard and frogs are original. <a href={NOTICES_URL}>Asset and software notices</a>. Real ETH on Ethereum mainnet. No refunds; no guaranteed returns.</p>
         </footer>
       </section>
 
       <div className="dock">
-        <GiftStrip state={{ tree, error: publicError, lastOk, fixture: FIXTURE }} onRetry={() => void refresh(true)} chainName={rt.chain.name} />
+        <GiftStrip state={{ tree, error: publicError, lastOk, fixture: FIXTURE, allowed: purchasesAllowed(rt.manifest.release) }} onRetry={() => void refresh(true)} chainName={rt.chain.name} />
         {!open && <div className="dock-actions">
           <button ref={openBtnRef} className="btn btn-primary" aria-controls="panel" aria-expanded={false} onClick={() => openPanel("hang")} data-testid="open-panel">
             {draft.slot != null ? `Continue: slot ${draft.slot}` : "Hang an ornament"}
@@ -520,7 +528,7 @@ function HangPanel(p: {
   rt: Runtime; tree: TreeState | null; slots: LoadedSlots | null; ready: boolean; isConnected: boolean; wrongChain: boolean; slotVerified: boolean;
   draft: Draft; setDraft: (d: Partial<Draft>) => void; taken: boolean; startPicking: () => void; picking: boolean; focus: (n: number) => void;
   refCheck: RefCheck | null; setRefCheck: (r: RefCheck) => void; retryRef: () => void; refEdit: string; setRefEdit: (v: string) => void; removeRef: () => void;
-  badRef: string | null; busy: boolean; address?: Address; client: PublicClient; run: (r: TxRequest) => Promise<void>;
+  badRef: string | null; busy: boolean; address?: Address; client: PublicClient; run: (r: TxRequest) => Promise<void>; viewJudging?: () => void;
 }) {
   const { draft, setDraft } = p;
   const [slotText, setSlotText] = useState(draft.slot != null ? String(draft.slot) : "");
@@ -544,9 +552,8 @@ function HangPanel(p: {
   const [raceMsg, setRaceMsg] = useState("");
 
   const salesOpen = !!p.tree?.salesOpen;
-  const releaseClosed = !canDispatch("buy", FIXTURE) || !salesOpen;
-  const closedNote = !p.tree ? "Sales status unavailable until the contract is read." : p.tree.blockTime >= p.tree.deadline
-    ? "Sales ended at 2027-01-01 00:00 UTC." : JUDGING_PENDING;
+  const releaseClosed = !canDispatch("buy", FIXTURE, p.rt.manifest.release) || !salesOpen;
+  const closedNote = FIXTURE ? "Fixture view: purchases are off." : closedReason(p.tree, p.rt.manifest.release) ?? "Sales are closed.";
   const reason = reasonFor([
     [!p.isConnected, "Connect a wallet to buy."],
     [p.wrongChain, `Switch your wallet to ${p.rt.chain.name}.`],
@@ -647,7 +654,7 @@ function HangPanel(p: {
       </div>
 
       <label className="wish-field"><span className="label-line">Wish <span className="hint">required, public forever, {bytes}/280 bytes</span></span>
-        <textarea rows={2} value={draft.wish} onChange={(e) => setDraft({ wish: e.target.value })} placeholder="May everyone get home safe this winter" aria-invalid={bytes > 280} aria-required="true" enterKeyHint="done" />
+        <textarea rows={3} value={draft.wish} onChange={(e) => setDraft({ wish: e.target.value })} placeholder="May everyone get home safe this winter" aria-invalid={bytes > 280} aria-required="true" enterKeyHint="done" />
       </label>
 
       <div className={`ref-line ${refEditBad ? "warn" : refLine.tone}`} data-testid="ref-line">
@@ -681,7 +688,7 @@ function HangPanel(p: {
         <dl className="facts">
           <dt>Ornament</dt><dd>{kindInfo.name} <span className="swatch" style={{ background: draft.color }} /> <span className="mono">{draft.color}</span></dd>
           <dt>Branch</dt><dd>{draft.slot == null ? "Not chosen" : `Slot ${draft.slot}`}</dd>
-          <dt>Wish</dt><dd className="clip">{draft.wish.trim() ? draft.wish : "Not written yet"}</dd>
+          <dt>Wish</dt><dd className="wish-full" data-testid="summary-wish">{draft.wish.trim() ? draft.wish : "Not written yet"}</dd>
           <dt>Referrer</dt><dd data-testid="summary-ref">{draft.ref && validAddress(draft.ref) ? `${short(draft.ref)} (${refSummary[split.state]})` : "None"}{refEditBad ? "; edit not applied" : ""}</dd>
           <dt>Price</dt><dd><strong className="num">{price == null ? `${kindInfo.eth} ETH` : formatEth(price)}</strong> plus gas, real ETH on {p.rt.chain.name}. No refunds.</dd>
           <dt>Gift pool gets</dt><dd className="num" data-testid="summary-gift">{split.gift == null
@@ -690,6 +697,7 @@ function HangPanel(p: {
         </dl>
         {checkErr ? <p id="buy-note" className="note flush err" role="alert">{checkErr}</p>
           : <p id="buy-note" className="note flush" role="status">{checking ? "Checking the branch and referrer…" : releaseClosed ? closedNote : raceMsg || reason || "Your address, ornament and wish are public and permanent. Purchases are final."}</p>}
+        {releaseClosed && !checkErr && !checking && p.tree && !FIXTURE && p.viewJudging && <button className="btn wide" onClick={p.viewJudging} data-testid="view-judging">View judging status</button>}
         <button className="btn btn-primary wide" disabled={releaseClosed || !!reason || p.busy || checking} onClick={buy} aria-describedby="buy-note" data-testid="buy">
           {releaseClosed ? (p.tree ? "Sales closed" : "Sales status unavailable") : `Buy for ${price == null ? `${kindInfo.eth} ETH` : formatEth(price)}`}
         </button>
@@ -742,7 +750,7 @@ export function ReferPanel({ rt, client, tree, acct, acctError, onRetry, address
           <dt>Claimable now</dt><dd className="num">{acct ? formatEth(acct.claimable, 18) : acctError ? <span className="warn">Couldn’t read</span> : "Reading…"}</dd>
         </dl>
         <EarningsStatus e={earn.state} onRetry={earn.retry} />
-        <p className="hint">Referral credits count only the 25% credits from purchases that named you, up to the confirmed block. Claimable now is your whole personal credit: referrals, any winnings and credited refunds, minus what you already claimed.</p>
+        <p className="hint">Referral credits count only the 25% credits from purchases that named you, up to the confirmed block. Claimable now is your whole personal credit: referrals and any winnings, minus what you already claimed.</p>
       </>}
       <h3>Who referred you</h3>
       <p className={`note ${incoming.tone}`}>{draft.ref && validAddress(draft.ref) ? <>Referrer <span className="mono">{short(draft.ref)}</span>. </> : null}{incoming.text}
@@ -839,7 +847,19 @@ function SelectedCard({ o, rt, onClose }: { o: Ornament; rt: Runtime; onClose: (
   );
 }
 
-function TxStatus({ tx, rt, onClose, busy }: { tx: TxPhase; rt: Runtime; onClose: () => void; busy: boolean }) {
+/** Live confirmation count for a mined transaction, from the current head. Unavailable on a failed read, never zero. */
+function Confirmations({ client, block }: { client: PublicClient; block: bigint }) {
+  const [n, setN] = useState<string>("…");
+  useEffect(() => {
+    let stop = false;
+    const tick = () => client.getBlockNumber({ cacheTime: 0 }).then((h) => { if (!stop) setN((h - block + 1n).toString()); }).catch(() => { if (!stop) setN("unavailable"); });
+    tick(); const t = setInterval(tick, 12_000);
+    return () => { stop = true; clearInterval(t); };
+  }, [client, block]);
+  return <span data-testid="confirmations"> Confirmations: {n}.</span>;
+}
+
+function TxStatus({ tx, rt, onClose, busy, client }: { tx: TxPhase; rt: Runtime; onClose: () => void; busy: boolean; client: PublicClient }) {
   const link = "hash" in tx ? <a href={`${rt.explorer}/tx/${tx.hash}`} target="_blank" rel="noreferrer">View transaction</a> : null;
   let body: React.ReactNode;
   switch (tx.phase) {
@@ -850,7 +870,7 @@ function TxStatus({ tx, rt, onClose, busy }: { tx: TxPhase; rt: Runtime; onClose
       ? <>Your wallet sped up the transaction. Waiting for its receipt. {link}</>
       : <>Your wallet {tx.reason === "cancelled" ? "cancelled" : "replaced"} the transaction. Waiting for that to confirm. {link}</>; break;
     case "cancelled": body = <>{tx.message} Confirmed in block {tx.block.toString()}. <a href={`${rt.explorer}/tx/${tx.hash}`} target="_blank" rel="noreferrer">View the {tx.message.includes("cancelled") ? "cancellation" : "replacement"}</a></>; break;
-    case "done": body = <><ul>{tx.summary.map((s, i) => <li key={i}>{s}</li>)}</ul>Confirmed in block {tx.block.toString()}. {link}</>; break;
+    case "done": body = <><ul>{tx.summary.map((s, i) => <li key={i}>{s}</li>)}</ul>Confirmed in block {tx.block.toString()}.<Confirmations client={client} block={tx.block} /> {link}</>; break;
     case "reverted": body = <>The transaction reverted in block {tx.block.toString()}. Nothing changed. {link}</>; break;
     case "error": body = tx.message; break;
   }
@@ -875,7 +895,7 @@ function FindPanel({ tree, acct, acctError, onRetry, isConnected, go }: { tree: 
       <h2 className="sr-only" id="find-h">Find an ornament</h2>
       <label>Slot number, owner address or wish text<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="1234" /></label>
       {q && <p className="hint" role="status">{results.length} found</p>}
-      <ul className="list">{results.map((o) => <li key={o.slot}><button className="link" onClick={() => go(o.slot)}>Slot {o.slot}</button> {KINDS[o.kind - 1]?.name} · {short(o.owner)}</li>)}</ul>
+      <ul className="list">{results.map((o) => <li key={o.slot}><button className="link" onClick={() => go(o.slot)}>Slot {o.slot}</button> {KINDS[o.kind - 1]?.name} · {short(o.owner)}<span className="wish-text">{o.wish}</span></li>)}</ul>
       <h3>Find my ornaments</h3>
       {!isConnected ? <p className="note">Connect a wallet to list your ornaments.</p>
         : acctError ? <p className="note err" role="alert">Couldn’t read your ornaments: {acctError} <button className="link" onClick={onRetry}>Retry</button></p>
@@ -891,7 +911,14 @@ const unset = (label: string) => <span className="unset">{label}</span>;
 const Unavailable = ({ error }: { error: string | null }) => <p className="note err" role="alert" data-testid="unavailable">Unavailable: {error ? `the mainnet read failed (${error}).` : "reading the contract…"} Nothing is shown as zero until a read succeeds.</p>;
 
 /** Every paid wish, newest first, with the winners a verified settlement recorded. */
-function WishesPanel({ rt, tree, error, go }: { rt: Runtime; tree: TreeState | null; error: string | null; go: (n: number) => void }) {
+/** The empty-list sentence, from the live state of a successful read. */
+export function noWishesText(t: Pick<TreeState, "salesOpened" | "salesOpen" | "blockTime" | "deadline">): string {
+  if (t.blockTime >= t.deadline) return "Sales ended with no paid wishes.";
+  if (t.salesOpen) return "No paid wishes yet.";
+  return t.salesOpened ? "No paid wishes yet: sales are closed." : "No paid wishes yet: sales have not opened.";
+}
+
+export function WishesPanel({ rt, tree, error, go, onRetry }: { rt: Runtime; tree: TreeState | null; error: string | null; go: (n: number) => void; onRetry?: () => void }) {
   const [q, setQ] = useState("");
   const list = useMemo(() => {
     if (!tree) return [];
@@ -902,11 +929,16 @@ function WishesPanel({ rt, tree, error, go }: { rt: Runtime; tree: TreeState | n
       .slice(0, 60).map((w) => ({ ...w, won: won.has(w.id) }));
   }, [tree, q]);
   if (!tree) return <section aria-label="Paid wishes"><Unavailable error={error} /></section>;
+  // The latest read failed: say so first, and mark anything kept from before as an older snapshot, never as current.
+  const stale = !!error && !FIXTURE;
   return (
     <section aria-label="Paid wishes" className="wishes">
-      <p>Each purchased ornament records one paid wish with its own ID. A wallet that buys several ornaments has several separate entries. {FIXTURE ? "" : <>Paid wishes at block {tree.blockNumber.toString()}: <strong className="num" data-testid="wish-count">{tree.wishCount.toString()}</strong>.</>}</p>
+      {stale && <p className="note err" role="alert" data-testid="wishes-unavailable">Paid wishes unavailable. {onRetry && <button className="link" onClick={onRetry}>Retry</button>}</p>}
+      <p>Each purchased ornament records one paid wish with its own ID. A wallet that buys several ornaments has several separate entries. {FIXTURE ? "" : stale
+        ? <>Snapshot from block {tree.blockNumber.toString()}, before the failed read: <strong className="num" data-testid="wish-count">{tree.wishCount.toString()}</strong> paid wishes then.</>
+        : <>Paid wishes at block {tree.blockNumber.toString()}: <strong className="num" data-testid="wish-count">{tree.wishCount.toString()}</strong>.</>}</p>
       <label>Search by wish ID, address or text<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="12 or 0x… or a word" /></label>
-      {tree.wishes.length === 0 ? <p className="note" data-testid="no-wishes">No paid wishes yet{tree.salesOpen ? "." : ": sales have not opened."}</p>
+      {tree.wishes.length === 0 ? (stale ? null : <p className="note" data-testid="no-wishes">{noWishesText(tree)}</p>)
         : <ol className="wish-list" data-testid="wish-list">{list.map((w) => (
           <li key={w.id} className={w.won ? "won" : undefined}>
             <span className="wish-meta"><strong className="num">#{w.id}</strong> · <button className="link" onClick={() => go(w.slot)}>slot {w.slot}</button> · <a className="mono" href={`${rt.explorer}/address/${w.author}`} target="_blank" rel="noreferrer">{short(w.author)}</a>{w.won ? <> · <span className="ok">verified winner</span></> : null}</span>
@@ -950,7 +982,7 @@ function RulesPanel({ rt, tree, error, slots }: { rt: Runtime; tree: TreeState |
       <h3>Terms</h3>
       <dl className="facts">
         <dt>Purchases close</dt><dd>{formatUtc(tree.deadline)} (exclusive)</dd>
-        <dt>Sales</dt><dd data-testid="sales-status">{tree.salesOpen ? "Open" : tree.salesOpened ? "Ended" : unset("Not opened")}</dd>
+        <dt>Sales</dt><dd data-testid="sales-status">{tree.salesOpen ? (purchasesAllowed(rt.manifest.release) ? "Open" : "Open in the contract, off on this site") : tree.salesOpened ? "Ended" : unset("Not opened")}</dd>
         <dt>Oracle signer</dt><dd className="mono">{tree.oracleSigner === ZERO ? unset("Not set (zero address)") : <a href={`${rt.explorer}/address/${tree.oracleSigner}`} target="_blank" rel="noreferrer">{short(tree.oracleSigner)}</a>}</dd>
         <dt>Panel minimums</dt><dd>{tree.minPanelSize === 0 ? unset("Not set") : `panel ${tree.minPanelSize}, quorum ${tree.minQuorum}, agreed ${tree.minAgreed}`}</dd>
         <dt>Rules hash</dt><dd className="mono">{tree.rulesHash === ZERO32 ? unset("Not set") : short(tree.rulesHash)}</dd>
@@ -977,19 +1009,19 @@ function RulesPanel({ rt, tree, error, slots }: { rt: Runtime; tree: TreeState |
 }
 
 const PHASE_TEXT: Record<Phase, string> = {
-  "terms-pending": "Pending: judging terms are not set. No production oracle signer is configured, so sales stay closed.",
-  "ready-to-open": "Judging terms are set. Sales open only when the owner calls openSales(); this site does not offer that call.",
-  "sales-open": "Sales are open. Judging starts after 2027-01-01 00:00 UTC.",
+  "terms-pending": "Pending: the contract has no judging terms and no oracle signer, so sales are closed.",
+  "ready-to-open": "Pending: judging terms are set, and the owner has not opened sales. This site does not offer that call.",
+  "sales-open": "Pending: judging can start after 2027-01-01 00:00 UTC.",
   "no-wishes": "Sales ended with no paid wishes. There is nothing to judge.",
-  "awaiting-start": "Sales ended. Waiting for the owner to start the judging attempt.",
-  "awaiting-bind": "Attempt started. Waiting for the owner to bind the judging Goal (one-hour window).",
-  "bind-expired": "The bind window passed without a Goal. Anyone may void the attempt so the owner can start a new one.",
-  "awaiting-verdict": "Goal bound. Waiting for a signed verdict from the oracle; none has been delivered.",
+  "awaiting-start": "Pending: sales ended. Waiting for the owner to start the judging attempt.",
+  "awaiting-bind": "Pending: attempt started. Waiting for the owner to bind the judging Goal within one hour.",
+  "bind-expired": "Pending: the bind window passed without a Goal. Anyone may void the attempt so the owner can start a new one.",
+  "awaiting-verdict": "Pending: Goal bound. No signed verdict has been delivered to the contract.",
   settled: "Settled by a verified, signed verdict. Winners can claim.",
 };
 
-function JudgingPanel({ rt, tree, error, ready, busy, run, isOwner }: { rt: Runtime; tree: TreeState | null; error: string | null; ready: boolean; busy: boolean; run: (r: TxRequest) => Promise<void>; isOwner: boolean }) {
-  if (!tree) return <section><h2 className="sr-only">Judging status</h2><Unavailable error={error} /></section>;
+function JudgingPanel({ rt, tree, error, ready, busy, run, isOwner, wallet }: { rt: Runtime; tree: TreeState | null; error: string | null; ready: boolean; busy: boolean; run: (r: TxRequest) => Promise<void>; isOwner: boolean; wallet?: WalletClient }) {
+  if (!tree) return <section><h2 className="sr-only">Judging status</h2><Unavailable error={error} /><Readiness rt={rt} /></section>;
   const phase = judgingPhase(tree);
   const rows = winnerRows(tree, tree.settledAmount);
   const STATUS = ["None", "Active", "Voided", "Settled"];
@@ -1005,28 +1037,43 @@ function JudgingPanel({ rt, tree, error, ready, busy, run, isOwner }: { rt: Runt
       </dl>
       {tree.attempts.length > 0 && <ul className="list">{tree.attempts.map((a) => <li key={a.id}>#{a.id}: {STATUS[a.status] ?? a.status}, started {formatUtc(a.startedAt)}{/^0x0+$/.test(a.goalId) ? ", no Goal bound" : <>, Goal <span className="mono">{a.goalId}</span></>}</li>)}</ul>}
       {phase === "bind-expired" && <button className="btn wide" disabled={!ready || busy} onClick={() => run({ label: "Void expired attempt", functionName: "voidExpiredAttempt" })}>Void the expired attempt</button>}
+      {!FIXTURE && <><h3>Request judging</h3>
+      <JudgingService rt={rt} wallet={wallet} ready={ready} afterCutoff={tree.blockTime >= tree.deadline} hasWishes={tree.wishCount > 0n} settled={tree.settled} /></>}
       <h3>Verified winners</h3>
       {!tree.settled ? <p className="note" data-testid="winners-pending">None yet. Winners appear here only after the contract accepts a signed verdict.</p>
         : <ol className="wish-list" data-testid="winners">{rows.map((w) => <li key={w.id} className="won">
             <span className="wish-meta"><strong className="num">#{w.id}</strong> · {w.author ? <a className="mono" href={`${rt.explorer}/address/${w.author}`} target="_blank" rel="noreferrer">{short(w.author)}</a> : "unknown"} · {w.share == null ? <span className="warn">share unavailable</span> : <span className="num">{formatEth(w.share, 18)}</span>}</span>
             <span className="wish-text">{w.wish}</span></li>)}</ol>}
-      <h3>How judging is meant to work</h3>
+      <Readiness rt={rt} />
+      <h3>How judging works</h3>
       <ol className="hint list">
         <li><strong>Snapshot.</strong> After the cutoff, the owner starts one attempt. The contract fixes a snapshot hash of every paid wish, the count and the gifts contributed.</li>
         <li><strong>{INTENDED_JUDGES} agents.</strong> The owner binds a Goal in which {INTENDED_JUDGES} distinct, independent agents each score every anonymized wish: sincerity 40, originality 30, positive impact 30. Wallets, spending and referrals are not inputs.</li>
         <li><strong>Verdict verification.</strong> A separate oracle panel (at least the frozen minimums, and more than half of its seats agreeing) checks those reports and the aggregation, then signs the top min(10, N) wish IDs.</li>
         <li><strong>Settlement.</strong> Anyone can deliver the signed verdict. The contract checks the signature, the snapshot and the panel numbers, then credits the gift pool in equal shares.</li>
       </ol>
-      <p className="hint">This site has no connection to a judging service. It does not create Goals, read reports or deliver verdicts; it only reads what the contract records. {isOwner ? "Your owner controls are under Owner." : ""}</p>
+      {isOwner && <p className="hint">Your owner controls are under Owner.</p>}
     </section>
   );
 }
 
-function OwnerPanel({ tree, ready, busy, run }: { tree: TreeState; ready: boolean; busy: boolean; run: (r: TxRequest) => Promise<void> }) {
-  const [goal, setGoal] = useState("");
+/** This release's readiness record: a dated, static list, kept apart from the live contract state above it. */
+function Readiness({ rt }: { rt: Runtime }) {
+  const r = rt.manifest.release;
+  if (!r) return <><h3>Readiness</h3><p className="note warn">This release carries no readiness record, so purchases stay off.</p></>;
+  const open = openGates(r);
+  return <>
+    <h3>Readiness before sales</h3>
+    <p className="note" data-testid="readiness">{r.gates.length - open.length} of {r.gates.length} checks verified. Recorded {r.checkedAt.slice(0, 10)} with this release, not live. {open.length ? "Purchases stay off until all are verified and the owner authorises sales." : r.salesAuthorized ? "" : "The owner has not authorised sales."}</p>
+    <details className="advanced readiness"><summary>All checks, open ones first</summary>
+      <ul className="gates">{[...open, ...r.gates.filter((g) => g.status === "verified")].map((g) => <li key={g.id}><strong>{g.label}</strong> <span className={g.status === "verified" ? "ok" : "warn"}>{g.status === "verified" ? "Verified" : g.status === "missing" ? "Missing" : "Not verified"}</span><span className="hint">{g.missing ?? g.evidence}</span></li>)}</ul>
+    </details>
+  </>;
+}
+
+function OwnerPanel({ rt, tree, ready, busy, run, toOperator }: { rt: Runtime; tree: TreeState; ready: boolean; busy: boolean; run: (r: TxRequest) => Promise<void>; toOperator: () => void }) {
   const off = !ready || busy;
   const phase = judgingPhase(tree);
-  const goalId = uuidToBytes16(goal);
   return (
     <section aria-labelledby="owner-h">
       <h2 className="sr-only" id="owner-h">Owner controls</h2>
@@ -1035,12 +1082,10 @@ function OwnerPanel({ tree, ready, busy, run }: { tree: TreeState; ready: boolea
       <p className="hint">Available after 2027-01-01 00:00 UTC with at least one paid wish and no active attempt.</p>
       <button className="btn btn-primary wide" disabled={off || phase !== "awaiting-start"} onClick={() => run({ label: "Start judging attempt", functionName: "startAttempt" })} data-testid="start-attempt">Start attempt</button>
       <h3>2. Bind the Goal</h3>
-      <label>Goal UUID from the judging service<input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellCheck={false} autoCapitalize="off" aria-invalid={goal !== "" && !goalId} /></label>
-      {goal !== "" && !goalId && <p className="note err" role="alert">Enter a non-nil UUID in 8-4-4-4-12 form.</p>}
-      <button className="btn wide" disabled={off || phase !== "awaiting-bind" || !goalId} onClick={() => run({ label: "Bind judging Goal", functionName: "bindGoal", args: [goalId] })} data-testid="bind-goal">Bind Goal</button>
-      <p className="hint">Bind only a Goal you created and paid for. A wrong Goal can hold the gift pool until the service signs a failure.</p>
+      <p className="hint">Binding takes no typed ID. It needs the reviewed fixed 50-item Goal body, the service's admitted record for that exact request with the fee paid, then a re-read and simulation. A wrong Goal can hold the gift pool until the service signs a failure.</p>
+      <button className="btn wide" onClick={toOperator} data-testid="bind-goal">Review the Goal and bind under Operator</button>
       <h3>Not offered here</h3>
-      <p className="note warn">{JUDGING_PENDING} Setting judging terms and opening sales stay disabled in this site until the signer, the {INTENDED_JUDGES}-agent pipeline and verdict verification are verified.</p>
+      <p className="note warn">Setting judging terms and opening sales are not offered: {openGates(rt.manifest.release).length} readiness checks are open. Unsigned proposals for review are in the repository under docs/owner. The full ordered list, with ABI signatures, preconditions and simulation, is under Operator.</p>
     </section>
   );
 }

@@ -1,56 +1,83 @@
-# IMD Christmas Tree: V3 mainnet website
+# IMD Christmas Tree
 
-The existing IMD Christmas Tree site (tree, frogs, courtyard artwork, 10,000 slots, ornament prices, mobile panels and RPC fallbacks), moved from the Sepolia V1 contract to the verified **ImdChristmasTreeV3** on **Ethereum mainnet (chain 1)** at [`0xfe324945bf6dd21f293cfadeabf2515a76874055`](https://etherscan.io/address/0xfe324945bf6dd21f293cfadeabf2515a76874055). It is meant to replace the site at `imd-christmas-tree-hang-an-13a0.imd.site`.
+A shared 3D fir on Ethereum. Each ornament carries one paid wish, and up to ten judged wishes share the gift pool.
 
+Site: <https://christmastree.imd.site/>. Contract: [`0xfe324945bf6dd21f293cfadeabf2515a76874055`](https://etherscan.io/address/0xfe324945bf6dd21f293cfadeabf2515a76874055) (ImdChristmasTreeV3, chain 1).
+
+**Sales are closed, and the payout flow is not ready.** Open blockers: the oracle signer is not committed, there is no signed terminal failure, and real judges have not yet produced JSON reports. See [docs/owner/OWNER.md](docs/owner/OWNER.md). Nothing in this repository opens sales.
+
+## This revision (2026-12-12)
+
+This revision integrates launch-3725 at `a7a9af52113f269ebe0ca4d024f423c9a6bc867a` (site, operator panel, `service/`, `judging/`, evidence) into this project, then fixes the open findings of Goal 39e39bbe:
+
+- **Validate before bind.** The owner steps are now: terms, open sales, launch Goal, validate 50 of 50 reports, `startAttempt`, `bindGoal`, settle, claim. The site offers `startAttempt` and `bindGoal` only after the launched Goal's 50 reports pass, and binding requires that same Goal ID. If a report is malformed, as judge-28's was, the owner launches a new Goal before anything happens on-chain. That costs only the Goal fee and no gifts are locked.
+- **No hosted service required.** The browser fetches the Goal's public IMD records (`/goals/:id`, `/jobs/:id`, `/jobs/:id/result`, `/jobs/:id/submissions`, `/artifacts/:hash`; all CORS-open). It builds the projection file and the `goal.start` body, and checks reports with the same rules as the shell scripts. The optional `service/` remains available but is not needed.
+- **Operator scripts:** `operator/check-goal.mjs` (50-report gate, artifact hashes, distinct agents, summed ranking) and `operator/goal-start.mjs` (free IMD quote of the Goal body).
+- Exact owner steps: [docs/owner/OWNER.md](docs/owner/OWNER.md). Test evidence: [VALIDATION.md](VALIDATION.md).
 | Path | Contents |
 | --- | --- |
-| `web/` | Vite + React + TypeScript source, `package-lock.json`, tests, build scripts, `deployment/mainnet.json` |
-| `dist/` | The committed static export (relative `./` asset URLs, hash routing). The host serves this as is |
-| `contracts/` | V3 Solidity source and ABI copied from the published V3 repository, used to verify the deployed bytecode |
-| `DESIGN.md` | Tokens, type, components and responsive behaviour of the final source |
-| `VALIDATION.md` | Contract verification, test evidence, design review and remaining blockers |
-
-Source: [launch-3716 V3 repository](https://github.com/identity-md-launches/launch-3716-release-imdchristmastreev3-merged-trunk) at `8a39779ce18a3862887d89a0f3f86149a35702ae`. That repository's `web/` is the published site's source.
+| `web/` | Site source (Vite, React, TypeScript), lockfile and tests |
+| `dist/` | The committed static export that gets published |
+| `service/` | The judging service: snapshot, 50-judge Goal, payments, evidence, verdict checks |
+| `judging/` | Judging protocol and aggregation, shared by the service and anyone checking results |
+| `operator/` | Owner scripts: `check-goal.mjs` (validate 50 reports before binding; `rehearsal` mode re-checks 5754615d) and `goal-start.mjs` (free IMD quote) |
+| `docs/owner/OWNER.md` | The owner runbook, in order, with commands and open blockers |
+| `contracts/` | V3 source and ABI, used to check the deployed bytecode |
+| `docs/ACCEPTANCE.md` | Each requirement: run, simulated, or not run |
+| `docs/service/` | [HTTP interface](docs/service/API.md) and [operations](docs/service/OPERATIONS.md) |
+| `docs/owner/setup-proposals.json` | Unsigned owner transactions, for review only |
+| `dist/release-inventory.json` | Tested source tree (git tree ID of `web/`), and path, size and SHA-256 of every exported file. Embedded in the same-name `job.continue` request |
+| `VALIDATION.md`, `DESIGN.md` | Test evidence and the design system |
 
 ## Install, preview, rebuild
 
-Requires Node 20+ (tested on Node 24).
+Node 24.
 
 ```sh
 cd web
-npm ci                 # install from the lockfile
-npm run dev            # local dev server
-npm run build          # tsc -b, vite build, verify model digests, write imd-deployment.json, copy web/dist to ../dist
-npm run preview        # serve web/dist at http://localhost:4173
-npm run typecheck
-npm test               # vitest unit tests (fork tests skipped unless IMD_FORK=1)
+npm ci
+npm run dev        # local development
+npm run build      # typecheck, build, write imd-deployment.json and release-inventory.json, copy to ../dist
+npm run preview    # serve the build at http://localhost:4173
+npm test
 ```
 
-Rebuild after any source change and commit `dist/` with it. `web/dist/` and `web/node_modules/` are git-ignored by `web/.gitignore`: `web/dist` is the same files as the root `dist/` (about 3.2 MB), so committing it would count the export twice against the 8 MiB budget.
+Commit `dist/` with every source change.
 
-Optional checks (they need extra tools; see VALIDATION.md for the results):
+## Tests
 
 ```sh
-# local mainnet fork: buy -> paid-wish indexing -> referral credit -> settlement -> claim (needs Foundry's anvil)
-IMD_FORK=1 npx vitest run tests/fork
-# browser checks against the export (needs Playwright's Chromium): start `npm run preview` first
-node tests/e2e/site.mjs http://127.0.0.1:4173/
+npm --prefix web test                      # site
+IMD_FORK=1 npm --prefix web test           # plus the site against a local mainnet fork (needs anvil)
+node --test judging/aggregate/aggregate.test.mjs judging/protocol/protocol.test.mjs operator/check-goal.test.mjs   # from the repository root
+node operator/check-goal.mjs rehearsal     # exits 2: rehearsal stays at 49/50 (judge-28 malformed)
+
+cd service && npm ci
+npm test                                   # payments, recovery, evidence, limits
+npm run test:fork                          # the service against the real contract on a local fork (needs anvil)
+
+node web/tests/e2e/site.mjs http://127.0.0.1:4173/ [screenshot-folder]   # needs Playwright's Chromium and a running preview
+node web/tests/e2e/operator.mjs http://127.0.0.1:4173/                    # IMD_CHROMIUM=<chromium path> if the bundled build is missing
 ```
 
-## Configuration
+Every test key is a public anvil key. IMD's side is an in-memory stand-in in `service/test/fake-imd.mjs`. No test contacts IMD, pays a fee or sends a mainnet transaction.
 
-`web/deployment/mainnet.json` holds the chain, contract address, ABI hash (checked at build time against `public/abi/ImdChristmasTreeV3.json`), deployment block for log scans, expected owner, public RPCs and `wallet_addEthereumChain` parameters. There are no keys, project IDs or private RPCs.
+## How purchases stay off
 
-## What the site does and does not send
+Buying needs all of these. The first three come from `web/deployment/readiness.json`, which is built into the site:
 
-Every transaction is simulated, then sent to the connected wallet for the user to review and sign; nothing is signed by the site.
+1. Every readiness check is verified.
+2. `ready` is true. The build fails if this contradicts the checks.
+3. `salesAuthorized` is true, set by hand after the owner authorises sales.
+4. The contract's `salesOpen()` is true.
 
-- Visitors: `buy` (enabled only while the contract's `salesOpen()` is true; it is false now) and `claim`. `voidExpiredAttempt` appears only when an unbound attempt has expired.
-- The connected wallet that equals `owner()`: `startAttempt` and `bindGoal` in the Owner tab, which no other wallet sees.
-- Never offered: `setJudgingTerms`, `openSales` and `settle`. No production oracle signer or verified judging service exists, so purchase activation stays disabled. See VALIDATION.md, "Remaining integration blockers".
+So the site would refuse a purchase even if the contract were opened today.
 
-## Results (from VALIDATION.md)
+## Sources
 
-- Production build: passed. Typecheck (`tsc --noEmit`): passed.
-- Unit tests: 31 passed. Mainnet fork flow: 3 passed. Browser e2e: 24/24 passed. Design probe: 16/16 passed.
-- The browser checks used headless Chromium on this machine. They were not run on real phones or with real wallet extensions.
+Built from these repositories in `identity-md-launches`:
+
+- `launch-3725-build-responsive-imd-christmas` at `a7a9af52113f269ebe0ca4d024f423c9a6bc867a`: site, operator panel, service, judging, evidence (this revision)
+- `launch-3717-update-my-existing-imd` at `d6379501474557dcfa4efe5289f325132759aee4`: site
+- `launch-3716-release-imdchristmastreev3-merged-trunk` at `8a39779ce18a3862887d89a0f3f86149a35702ae`: contract, judging protocol and aggregation
+- `goal-3715-upgrade-imd-christmas-tree` at `832169693fcceab6e9babe193e85982157b4ec57`: reference only

@@ -4,17 +4,17 @@
 import type { TreeState } from "../chain";
 import { formatEth } from "../lib";
 
-export interface StripState { tree: TreeState | null; error: string | null; lastOk: number | null; fixture: boolean }
+export interface StripState { tree: TreeState | null; error: string | null; lastOk: number | null; fixture: boolean; /** purchases allowed by this release */ allowed?: boolean }
 export const STALE_MS = 75_000;
 
-export type Round = { label: string; tone: "closed" | "open" | "judging" | "settled" | "refund" };
+export type Round = { label: string; tone: "closed" | "open" | "judging" | "settled" };
 
 /** Round status from confirmed state; pure, so the tests cover every branch. */
-export function roundStatus(t: Pick<TreeState, "salesOpened" | "salesOpen" | "deadline" | "blockTime" | "settled" | "oracleSigner">): Round {
+export function roundStatus(t: Pick<TreeState, "salesOpened" | "salesOpen" | "deadline" | "blockTime" | "settled" | "wishCount">, allowed = false): Round {
   if (t.settled) return { label: "Settled: winners can claim", tone: "settled" };
-  if (t.blockTime >= t.deadline) return { label: "Sales ended, judging", tone: "judging" };
-  if (t.salesOpen) return { label: "Sales open", tone: "open" };
-  return { label: /^0x0+$/.test(t.oracleSigner) ? "Sales closed: judging pending" : "Sales closed", tone: "closed" };
+  if (t.blockTime >= t.deadline) return { label: t.wishCount === 0n ? "Sales ended: no wishes" : "Sales ended: judging pending", tone: "judging" };
+  if (t.salesOpen) return allowed ? { label: "Sales open", tone: "open" } : { label: "Purchases off on this site", tone: "closed" };
+  return { label: allowed ? "Sales not opened yet" : "Sales closed: judging pending", tone: "closed" };
 }
 
 /** What the pool figure is called: the gift pool now, never "lifetime gifts". */
@@ -32,7 +32,7 @@ export function stripView(s: StripState, now = Date.now()) {
     poolLabel: poolLabel(t),
     ornaments: Number(t.ornamentCount).toLocaleString("en-US"),
     wishes: t.wishCount.toLocaleString("en-US"),
-    round: roundStatus(t),
+    round: roundStatus(t, s.allowed),
     block: t.blockNumber,
   };
 }

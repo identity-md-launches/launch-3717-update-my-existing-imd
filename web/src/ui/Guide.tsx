@@ -1,11 +1,54 @@
-// "How it works": the public guide and whitepaper, at #guide. Static text only: it renders without a
-// wallet, an RPC or even the deployment manifest. Terms the owner has not set are marked pending;
-// live values are on the tree page under Judging and Rules.
+// "How it works": the public guide, at #guide. The rules are static text and render without a wallet, an
+// RPC or the deployment manifest. Status is read live from the contract and says so when it cannot be.
+import { useEffect, useState } from "react";
+import { makePublicClient, readTree, judgingPhase, type TreeState } from "../chain";
+import { loadRuntime, type Runtime } from "../config";
+import { formatEth, formatUtc, ZERO } from "../lib";
+import { closedReason, openGates } from "../release";
 import { KINDS, MODEL_CREDIT, NOTICES_URL } from "../config";
 import { OrnamentIcon } from "./OrnamentIcon";
 
 const SAMPLE = ["#c8102e", "#9fd3ff", "#e9b949", "#1f8a5f", "#4f9b3a", "#ffb347", "#f2c14e"];
-const Pending = ({ children }: { children: React.ReactNode }) => <span className="pending">Pending: {children}</span>;
+
+type Live = { phase: "loading" } | { phase: "error" } | { phase: "ok"; rt: Runtime; tree: TreeState };
+/** One read when the guide opens, and again on request. */
+function useLive(): [Live, () => void] {
+  const [live, setLive] = useState<Live>({ phase: "loading" });
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let on = true;
+    setLive({ phase: "loading" });
+    loadRuntime().then(async (rt) => ({ rt, tree: await readTree(makePublicClient(rt), rt) }))
+      .then((v) => { if (on) setLive({ phase: "ok", ...v }); }, () => { if (on) setLive({ phase: "error" }); });
+    return () => { on = false; };
+  }, [n]);
+  return [live, () => setN((v) => v + 1)];
+}
+const JUDGING: Record<ReturnType<typeof judgingPhase>, string> = {
+  "terms-pending": "Pending: judging terms not set", "ready-to-open": "Pending: sales not opened", "sales-open": "Pending: starts after sales end",
+  "no-wishes": "Nothing to judge: no paid wishes", "awaiting-start": "Pending: the owner has not started it", "awaiting-bind": "Pending: no Goal bound yet",
+  "bind-expired": "Pending: the start expired without a Goal", "awaiting-verdict": "Pending: no signed verdict yet", settled: "Finished: verdict settled",
+};
+
+function Status() {
+  const [live, retry] = useLive();
+  const t = live.phase === "ok" ? live.tree : null;
+  const value = (f: (t: TreeState) => string) => t ? f(t) : live.phase === "loading" ? "Reading…" : "Unavailable";
+  return <>
+    <dl className="facts guide-facts" data-testid="guide-status">
+      <dt>Contract</dt><dd><span className="mono">{live.phase === "ok" ? live.rt.address : "0xfe324945bf6dd21f293cfadeabf2515a76874055"}</span> on Ethereum mainnet</dd>
+      <dt>Sales</dt><dd>{value((s) => s.salesOpen ? "Open in the contract" : s.blockTime >= s.deadline ? "Ended" : "Closed")}</dd>
+      <dt>Judging</dt><dd>{value((s) => JUDGING[judgingPhase(s)])}</dd>
+      <dt>Oracle signer</dt><dd>{value((s) => s.oracleSigner === ZERO ? "Not set" : s.oracleSigner)}</dd>
+      <dt>Gift pool</dt><dd className="num">{value((s) => formatEth(s.giftPool, 18))}</dd>
+      <dt>Paid wishes</dt><dd className="num">{value((s) => s.wishCount.toString())}</dd>
+    </dl>
+    <p role="status">{t ? `Read at block ${t.blockNumber} (${formatUtc(t.blockTime)}). ${live.phase === "ok" ? closedReason(t, live.rt.manifest.release) ?? "" : ""}`
+      : live.phase === "loading" ? "Reading the contract…" : "The contract could not be read, so nothing is shown as zero."}{" "}
+      {live.phase !== "loading" && <button className="link" onClick={retry}>{t ? "Read again" : "Retry"}</button>}</p>
+    {live.phase === "ok" && live.rt.manifest.release && <p>{openGates(live.rt.manifest.release).length} of {live.rt.manifest.release.gates.length} readiness checks are open. The list is on the tree page under Judging.</p>}
+  </>;
+}
 
 export function Guide({ onBack }: { onBack: () => void }) {
   return (
@@ -20,7 +63,7 @@ export function Guide({ onBack }: { onBack: () => void }) {
       <main className="guide-body" id="guide-main">
         <h1>How the tree works</h1>
         <p className="lede">A shared 3D fir with 10,000 ornament slots on Ethereum mainnet. Every ornament you buy carries one paid wish. Up to ten wishes are judged best and share the gift pool equally.</p>
-        <p className="callout">Sales are closed while judging is set up. The contract opens sales only after the owner sets verified judging terms and calls <code>openSales()</code>; no production oracle signer is configured yet. Payments are real ETH and there are no refunds.</p>
+        <p className="callout">Payments are real ETH and there are no refunds. Whether sales are open is read from the contract under <a href="#g-status">Status</a>.</p>
 
         <nav aria-label="On this page" className="toc">
           <a href="#g-purpose">Purpose</a><a href="#g-prices">Prices</a><a href="#g-wishes">Paid wishes</a><a href="#g-money">Where payments go</a>
@@ -46,12 +89,15 @@ export function Guide({ onBack }: { onBack: () => void }) {
         </ul>
 
         <h2 id="g-money">Where each payment goes</h2>
-        <div className="split" role="img" aria-label="Split of each payment: 60% gifts, 25% referrer, 10% founder, 5% operations">
-          <span style={{ flexBasis: "60%" }} className="s-gift">60% gifts</span>
-          <span style={{ flexBasis: "25%" }} className="s-ref">25%</span>
-          <span style={{ flexBasis: "10%" }} className="s-founder">10%</span>
-          <span style={{ flexBasis: "5%" }} className="s-ops" />
+        <p>With an eligible referrer:</p>
+        <div className="split" aria-hidden="true">
+          <span style={{ flexBasis: "60%" }} className="s-gift" /><span style={{ flexBasis: "25%" }} className="s-ref" />
+          <span style={{ flexBasis: "10%" }} className="s-founder" /><span style={{ flexBasis: "5%" }} className="s-ops" />
         </div>
+        <ul className="split-key" data-testid="split-key">
+          <li><i className="s-gift" aria-hidden="true" />60% gifts</li><li><i className="s-ref" aria-hidden="true" />25% referrer</li>
+          <li><i className="s-founder" aria-hidden="true" />10% founder</li><li><i className="s-ops" aria-hidden="true" />5% operations</li>
+        </ul>
         <table className="guide-table">
           <thead><tr><th scope="col">Share</th><th scope="col">With an eligible referrer</th><th scope="col">Without one</th></tr></thead>
           <tbody>
@@ -73,8 +119,8 @@ export function Guide({ onBack }: { onBack: () => void }) {
         <h2 id="g-selection">How winners are chosen</h2>
         <ol>
           <li><strong>Snapshot.</strong> After 2027-01-01 00:00 UTC the owner starts one judging attempt. The contract fixes a snapshot of every paid wish.</li>
-          <li><strong>Fifty agents.</strong> The owner binds a judging Goal in which 50 distinct, independent agents each score every anonymized wish for sincerity (40), originality (30) and positive impact (30). Scores are averaged; ties go to the lower wish ID. Wallets, spending and referrals are not inputs.</li>
-          <li><strong>Verdict verification.</strong> A separate oracle panel checks the 50 reports and the aggregation. More than half of its seats must agree, on top of the frozen minimums, before it signs the winning wish IDs.</li>
+          <li><strong>Fifty agents.</strong> The owner binds a judging Goal in which 50 distinct, independent agents each score every anonymized wish for sincerity (40), originality (30) and positive impact (30). Add the scores from all 50 reports for each wish. Ties go to the lower numeric wish ID. Wallets, spending and referrals are not inputs.</li>
+          <li><strong>Verdict verification.</strong> A separate oracle panel checks the 50 reports and the aggregation. Its members never count as judges. At least 50 must give the same answer, and more than half of the panel, before the result is signed.</li>
           <li><strong>Settlement.</strong> Anyone can deliver the signed verdict. The contract checks it and credits the gift pool to the <strong>min(10, N)</strong> winning wishes, where N is the number of paid wishes, in <strong>equal shares</strong> (leftover wei goes to the lowest IDs).</li>
         </ol>
         <p>If the bind window passes without a Goal, anyone can void the attempt and the owner can start another. The gift pool stays reserved until a valid verdict settles it.</p>
@@ -82,15 +128,16 @@ export function Guide({ onBack }: { onBack: () => void }) {
         <h2 id="g-claims">Claims</h2>
         <p>Referral credits and gift shares collect as one claimable balance per wallet. A wallet with several winning wishes receives all its shares together in a single claim.</p>
 
-        <h2 id="g-status">Current status</h2>
-        <dl className="facts guide-facts">
-          <dt>Contract</dt><dd><span className="mono">0xfe32…4055</span> on Ethereum mainnet</dd>
-          <dt>Purchases close</dt><dd>2027-01-01 00:00 UTC</dd>
-          <dt>Oracle signer</dt><dd><Pending>not configured</Pending></dd>
-          <dt>Judging service</dt><dd><Pending>50-agent pipeline and verdict verification not yet verified</Pending></dd>
-          <dt>Sales</dt><dd><Pending>closed until the above are verified</Pending></dd>
-        </dl>
-        <p>The tree page’s Judging and Rules tabs show live values read from the contract.</p>
+        <h2 id="g-status">Status</h2>
+        <Status />
+
+        <h2>Release notes, 10 December 2026</h2>
+        <p>Static text for this release, not live status.</p>
+        <ul>
+          <li>The judging service is built and tested locally. It is not hosted, and no Goal, payment, report or signature has been made in production.</li>
+          <li>Purchases are off on this site, whatever the contract says, until every readiness check is verified and the owner authorises sales.</li>
+          <li>Referral links and link previews use christmastree.imd.site.</li>
+        </ul>
 
         <h2>No guarantees</h2>
         <p>There are no guaranteed earnings, winnings or returns, and nothing here is financial advice.</p>
