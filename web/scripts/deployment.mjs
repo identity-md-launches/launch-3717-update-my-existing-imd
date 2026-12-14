@@ -29,7 +29,7 @@ export function checkRelease(record) {
   // A build can never claim more than its gates do.
   if (release.ready !== release.gates.every(verified)) throw new Error("readiness.ready contradicts its gates");
   if (release.salesAuthorized && !release.ready) throw new Error("Sales cannot be authorised while a readiness gate is open");
-  if (release.ready || release.salesAuthorized) {
+  if ((release.ready || release.salesAuthorized) && !(release.operatorMode === "direct-imd" && release.serviceUrl === null)) {
     let url = null;
     try { url = new URL(release.serviceUrl); } catch { /* refused below */ }
     if (!url || url.protocol !== "https:" || url.username || url.password) throw new Error("A ready release needs the HTTPS URL of its hosted judging service");

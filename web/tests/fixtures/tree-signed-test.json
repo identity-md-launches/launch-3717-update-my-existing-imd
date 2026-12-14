@@ -1,0 +1,41 @@
+{
+  "id": "ca799ec3-644b-47da-bc83-89ce119d1bc3",
+  "status": "attested",
+  "question": "What are the first three Ethereum mainnet block numbers strictly after the genesis block, in ascending order, as of the end of the window? Encode each block number as a 32-byte unsigned big-endian integer.",
+  "questionHash": "0xb7002a45999241043e2b8ba384ca90bede884397eb83b6113b67540c89ba3483",
+  "chainId": 1,
+  "window": {
+    "toBlock": 26606148,
+    "fromBlock": 26605848,
+    "toBlockHash": "0x599e3dd64cf2b4dcd561f86464e879aa9a1fef05b22ab58eb097dbd2921d1f6a"
+  },
+  "answerType": "bytes32[]",
+  "evidence": "panel",
+  "head": 3,
+  "panelSize": 75,
+  "quorum": 50,
+  "consumer": {
+    "chainId": 1,
+    "verifyingContract": "0xfe324945bf6dd21f293cfadeabf2515a76874055"
+  },
+  "jobId": "f4c803ac-9ef2-47e5-820f-2c04039a8e7f",
+  "attestation": {
+    "agreed": 52,
+    "answer": "0x00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000003",
+    "figure": "0",
+    "quorum": 50,
+    "chainId": 1,
+    "toBlock": 26606148,
+    "issuedAt": 1797152542,
+    "blockHash": "0x599e3dd64cf2b4dcd561f86464e879aa9a1fef05b22ab58eb097dbd2921d1f6a",
+    "expiresAt": 1797238942,
+    "fromBlock": 26605848,
+    "panelSize": 75,
+    "requestId": "0xca799ec3644b47dabc8389ce119d1bc300000000000000000000000000000000",
+    "answerType": "bytes32[]",
+    "panelJobId": "0xf4c803ac9ef247e5820f2c04039a8e7f00000000000000000000000000000000",
+    "questionHash": "0xb7002a45999241043e2b8ba384ca90bede884397eb83b6113b67540c89ba3483"
+  },
+  "signature": "0xf484790330f19f2a9ed5db58733a25b4ced432efbd38242e4c52dc08ad6b734001ef3096959b7e87a108d8734a5d98b512b3ea38fdc8fdd3ba9ed01bec8f09e91c",
+  "signer": "0x5598aa9146215bc13eb26f2c692ad1461fd32982"
+}

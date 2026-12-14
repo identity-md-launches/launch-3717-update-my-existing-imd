@@ -20,12 +20,12 @@
       "sha256": "ef66d345a236ec4b5d086e54db069ea302fb78c6175bb7bad98f63cae1a8aacc"
     },
     {
-      "path": "assets/index-BdrJUX8q.css",
-      "sha256": "3e354ac8dcc16a6788f4a77b259b9bdba83274b81db67d74131512fbfae4a1a4"
+      "path": "assets/index-BfuNTYQ0.js",
+      "sha256": "c565c9f28ee58387dd9536cf9c03ddad82bfabedbd88f77dc169dc64df921d83"
     },
     {
-      "path": "assets/index-M7iItjWK.js",
-      "sha256": "c17515582d3217534f634fca0c2c897e633b108d610c87a49fe0e4b6fdbf36c4"
+      "path": "assets/index-LI__IfVE.css",
+      "sha256": "01924f74e595dc3e3540f844315d13643d7086c0fe1d49512a1f19c56b59a9f0"
     },
     {
       "path": "assets/rolldown-runtime-BLXQ4ufn.js",
@@ -36,8 +36,12 @@
       "sha256": "1f1eb912e2efc74d1d508ea972c641b125054c3ffe3fd662a46cf006059c0ccc"
     },
     {
-      "path": "assets/vendor-fRrPS3LY.js",
-      "sha256": "d180f2df1f5d9a0c411bb77acf7bcc06c61493afb12a8b1de57a817b5fed9402"
+      "path": "assets/vendor-Dhdb7d5j.js",
+      "sha256": "dc974a5cf4324c0d9a3bb4cb11a91076c515064980500cf3d9197a4a1280627f"
+    },
+    {
+      "path": "evidence/rehearsal-1c355ace.json",
+      "sha256": "026a0d819ca734c377f46e84b27e62c0a5839cb7f84b73cdcdc47fb4cfc9a697"
     },
     {
       "path": "evidence/rehearsal-5754615d/reports/00b31ecaa5786e6c4b0384e4457c9a137361df86993081fdd292803f8c390d93",
@@ -253,7 +257,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "7ac7e1af8926d92e0d19f38b9c127707fc290869d98f8c39e943be8ba917efc9"
+      "sha256": "5c530877492d66e820818caa5245f80a0bae92a9bd7a364218ee8cfe6da6f237"
     },
     {
       "path": "licenses/Apache-2.0.txt",
@@ -357,13 +361,11 @@
     ]
   },
   "release": {
-    "releasedAt": "2026-12-10T12:49:58.746Z",
-    "checkedAt": "2026-12-10T12:49:58.746Z",
+    "releasedAt": "2026-12-14T11:09:55.245Z",
+    "checkedAt": "2026-12-14T11:09:55.245Z",
     "block": {
-      "number": 26599817,
-      "timestamp": 1796905943,
-      "hash": "0x84a311ab9d498b3f4332ce8557d7926781b107f7c78ef088e1c5333acdb96897",
-      "parentHash": "0x46bd44b1ba5736f60883d86be61a8cf20f3f503ead043de8ab57febde2e13ad9"
+      "number": 26628023,
+      "hash": "0xea4253bed4cf91af15a22435b404683cbf16f9c9f600494ba744f410806fd3ae"
     },
     "ready": false,
     "salesAuthorized": false,
@@ -373,7 +375,7 @@
         "id": "contract",
         "label": "Contract code, owner and chain",
         "status": "verified",
-        "evidence": "Runtime 0xca2246b2ae1aadab03e2e90a4011d54cafa0d1c41648cfe2bf8a42cbfdd2b6f5 and owner match at finalized block 26599817 (0x84a311ab9d498b3f4332ce8557d7926781b107f7c78ef088e1c5333acdb96897).",
+        "evidence": "Runtime 0xca2246b2ae1aadab03e2e90a4011d54cafa0d1c41648cfe2bf8a42cbfdd2b6f5, owner and beneficiary match at finalized block 26628023 (0xea4253bed4cf91af15a22435b404683cbf16f9c9f600494ba744f410806fd3ae).",
         "missing": null
       },
       {
@@ -386,44 +388,44 @@
       {
         "id": "goal-admission",
         "label": "Paid 50-judge Goal opens and returns complete reports",
-        "status": "unverified",
-        "evidence": "The free POST /requests/check accepts the exact 50-task body. No quote, payment or Goal was made: this release has no fee approval.",
-        "missing": "One fee-approved rehearsal of goal.start with this template, through to 50 accepted report files."
+        "status": "verified",
+        "evidence": "IMD Goal 1c355ace-f742-4377-9377-09eb85d58b8a completed. All 50 accepted reports matched the 12 synthetic wishes, file hashes, submission records, distinct agents and seats. Rehearsal only. No live entries or settlement.",
+        "missing": null
       },
       {
         "id": "distinct-judges",
         "label": "Fifty different agents per Goal",
         "status": "unverified",
-        "evidence": "One public 50-item Goal (f0dc4094-b777-4a62-b803-ad13a67e1523) had 50 distinct seats and 50 distinct agents. The adapter refuses any repeat.",
+        "evidence": "50 different agents and 50 seats in the latest rehearsal. The actual Goal must pass its own 50/50 check before binding. The test establishes no future scheduling guarantee.",
         "missing": "A documented goal.start option or guarantee that all 50 items go to different seats. A repeat makes the whole attempt unusable."
       },
       {
         "id": "judge-provenance",
         "label": "Judge identity at submission time",
         "status": "unverified",
-        "evidence": "GET /jobs/:id/submissions carries the seat, agent and file hashes of each accepted submission, and GET /goals/:id/items repeats them. The adapter requires both to match.",
+        "evidence": "All 50 accepted submission IDs and agent/seat pairs match the item records of Goal 1c355ace-f742-4377-9377-09eb85d58b8a. This comparison does not independently establish seat ownership at acceptance.",
         "missing": "A documented statement that the seat on a submission is the one held when it was accepted, or a receipt onchain before settlement. The sample Goal’s WorkRegistry receipt was still queued five days later."
       },
       {
         "id": "terminal-failure",
         "label": "Authenticated judging failure",
         "status": "missing",
-        "evidence": "The API reports job states without a signature. The contract only accepts a signed all-ff answer.",
+        "evidence": "A new oracle request can retry the same valid bound Goal after an expired or missing reply. Replacing an irrecoverable bound Goal requires a signed all-ff result.",
         "missing": "A documented final Goal state that rules out a later verdict, and proof the oracle panel signs the all-ff answer."
       },
       {
         "id": "oracle-panel",
         "label": "Oracle panel of at least 50 matching seats",
-        "status": "unverified",
-        "evidence": "Of 9,140 public attestations, 35 answer bytes32[] and all 35 were read. The largest such panel had 70 seats and quorum 49 on chain evidence; none reached the contract minimum of 50 matching seats with panel evidence.",
-        "missing": "One fee-approved oracle.request with this question, 75 seats and quorum 50, that ends attested."
+        "status": "verified",
+        "evidence": "IMD ca799ec3-644b-47da-bc83-89ce119d1bc3 signed a bytes32[] list for this Tree. 52 distinct matching seats out of 75 requested, quorum 50. The Tree digest matches IMD EIP-712. This verifies the format only. The test question is unrelated to any settlement.",
+        "missing": null
       },
       {
         "id": "panel-separation",
-        "label": "Judges kept apart from the verification panel",
-        "status": "missing",
-        "evidence": "Judging is goal.start and verification is a separate oracle.request with its own panel job. After signing, the service reads the public panel list and refuses a verdict if any judge sat on it. That cannot prevent an overlap: if seats are drawn at random from about 900 online agents, a 75-seat panel would nearly always include one of 50 judges.",
-        "missing": "A documented way to exclude the 50 judges’ seats from the oracle panel. The oracle body has no such field."
+        "label": "Judging and verification roles",
+        "status": "unverified",
+        "evidence": "Five seats in the new rehearsal also responded to the earlier unrelated oracle test. These are separate trials. Solidity does not enforce disjoint panels. The optional service requires separation.",
+        "missing": "Confirm the production verification process. Keep all 50 original reports independent of panel votes. The service cannot prove full separation from a partial list."
       },
       {
         "id": "signer-continuity",
@@ -434,18 +436,19 @@
       },
       {
         "id": "service-hosting",
-        "label": "Hosted judging service",
-        "status": "missing",
-        "evidence": "The service in service/ runs and is tested locally. IMD hosting serves a static export from IPFS.",
-        "missing": "A supported host for a long-running HTTPS process with a persistent disk, and its public address. No service URL exists."
+        "label": "Public projection and direct IMD access",
+        "status": "unverified",
+        "evidence": "The public rehearsal projection matched its Keccak hash. IMD returned all 50 reports. The earlier separate oracle test covered signature format only.",
+        "missing": "Confirm the full live path from the paid-wish projection to a signed answer for the same bound Goal."
       },
       {
         "id": "onchain-terms",
         "label": "Judging terms set by the owner",
         "status": "missing",
-        "evidence": "rulesHash is 0x0000000000000000000000000000000000000000000000000000000000000000.",
+        "evidence": "Mainnet oracleSigner and rulesHash are zero at finalized block 26628023.",
         "missing": "Owner review and setJudgingTerms, only after every other gate is verified."
       }
-    ]
+    ],
+    "operatorMode": "direct-imd"
   }
 }

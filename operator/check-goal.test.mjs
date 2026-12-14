@@ -17,7 +17,7 @@ function panel(mutate = (x) => x) {
     const key = `judge-${String(j).padStart(2, '0')}`;
     const text = mutate({ j, text: encodeReport(fields, key, ids.map((id) => score(j, id))) }).text;
     const hash = sha(text), bytes = Buffer.byteLength(text), subHash = sha('sub' + j);
-    submissions.push({ hash: subHash, nodeKey: `item_${String(j).padStart(4, '0')}`, attempt: 1, outcome: 'completed', accepted: true, seat: { agentId: String(mutate({ j, agent: 1000 + j }).agent ?? 1000 + j) }, artifacts: [{ name: 'result', hash, bytes }] });
+    submissions.push({ hash: subHash, nodeKey: `item_${String(j).padStart(4, '0')}`, attempt: 1, outcome: 'completed', accepted: true, seat: { tokenId: String(j), agentId: String(mutate({ j, agent: 1000 + j }).agent ?? 1000 + j) }, artifacts: [{ name: 'result', hash, bytes }] });
     files.push({ path: `artifacts/goal/items/${key}/result.md`, hash, bytes, submissionHash: subHash });
     texts.set(hash, text);
   }
@@ -54,4 +54,14 @@ test('committed rehearsal 5754615d stays at 49/50 with judge-28 malformed (exit 
   const r = JSON.parse(out);
   assert.equal(code, 2); assert.equal(r.valid, 49); assert.equal(r.distinctAgents, 50);
   assert.deepEqual(r.rows.filter((x) => x.status !== 'valid').map((x) => x.taskKey), ['judge-28']);
+});
+
+test('duplicate seat with a different agent and missing artifact linkage block ranking', () => {
+  const p = panel();
+  p.submissions[1].seat.tokenId = '1';
+  delete p.files[3].submissionHash;
+  const r = run(p);
+  assert.equal(r.winners, null);
+  assert.equal(r.rows[1].status, 'duplicate-seat');
+  assert.equal(r.rows[3].status, 'unaccepted');
 });

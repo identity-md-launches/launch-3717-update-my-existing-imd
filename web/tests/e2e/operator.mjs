@@ -80,8 +80,10 @@ try {
     const scroll = await p.evaluate(() => { const el = document.querySelector("[data-testid=panel]"); const before = el.scrollHeight > el.clientHeight; el.scrollTop = 400; return { before, top: el.scrollTop }; });
     check(`${w}: panel scrolls inside itself`, scroll.before && scroll.top > 0, JSON.stringify(scroll));
     await p.getByText("Judging evidence", { exact: true }).click();
-    await p.waitForSelector("[data-testid=panel-check]", { timeout: 30000 });
-    const ev = await p.locator("[data-testid=panel-check]").innerText();
+    check(`${w}: rehearsal receipt isolated`, /50\/50 valid reports/.test((await p.locator("[data-testid=jury-rehearsal]").textContent()).replace(/\s+/g," ")) && await p.locator("[data-testid=panel-check]").count() === 0);
+    await p.getByText("Earlier test · 49/50 · Archive", { exact: true }).click();
+    await p.waitForSelector("[data-testid=archive-check]", { timeout: 30000 });
+    const ev = await p.locator("[data-testid=archive-check]").innerText();
     check(`${w}: rehearsal blocks on judge-28 fenced JSON`, /judge-28/.test(ev) && /Fenced JSON inside prose/.test(ev) && /Blocked/.test(ev), ev.split("\n")[0]);
     await p.getByText("Finalized paid-wish snapshot", { exact: true }).click();
     await p.click("[data-testid=snapshot-export]");

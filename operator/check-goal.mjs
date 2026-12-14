@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TASK_TEMPLATE } from '../judging/protocol/terms.mjs';
 import { decodeReport } from '../judging/protocol/index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,7 +65,7 @@ export function parseProduction(fields, ids) {
  */
 export function checkPanel(submissions, resultFiles, texts, ids, parse) {
   const rows = [];
-  const agents = new Map();
+  const agents = new Map(), seats = new Set();
   for (let item = 1; item <= PANEL; item++) {
     const nodeKey = `item_${String(item).padStart(4, '0')}`, taskKey = `judge-${pad(item)}`;
     const subs = submissions.filter((s) => s.nodeKey === nodeKey);
@@ -74,15 +75,19 @@ export function checkPanel(submissions, resultFiles, texts, ids, parse) {
     if (accepted.length !== 1) { done(subs.length ? 'unaccepted' : 'missing', accepted.length > 1 ? 'more than one accepted submission' : 'no accepted submission'); continue; }
     const sub = accepted[0];
     row.agentId = sub.seat?.agentId ?? null;
-    if (!row.agentId) { done('invalid', 'submission has no agent seat'); continue; }
+    if (typeof row.agentId !== 'string' || !/^[1-9][0-9]*$/.test(row.agentId)) { done('invalid', 'submission has no agent seat'); continue; }
     if (agents.has(row.agentId)) { done('duplicate-agent', `agent ${row.agentId} also judged ${agents.get(row.agentId)}`); continue; }
+    row.tokenId = sub.seat.tokenId;
+    if (typeof row.tokenId !== 'string' || !/^[1-9][0-9]*$/.test(row.tokenId)) { done('invalid', 'missing or malformed seat token ID'); continue; }
+    if (seats.has(row.tokenId)) { done('duplicate-seat', 'seat already judged another item'); continue; }
+    seats.add(row.tokenId);
     agents.set(row.agentId, taskKey);
     const files = resultFiles.filter((f) => f.path === `artifacts/goal/items/${taskKey}/result.md` || f.path === `artifacts/goal/items/${taskKey}/result.json`);
     const arts = (sub.artifacts ?? []).filter((a) => a.name === 'result');
     if (files.length !== 1 || arts.length !== 1) { done('unaccepted', `${files.length} result files and ${arts.length} result artifacts; exactly one each is required`); continue; }
     const f = files[0];
     row.hash = f.hash;
-    if (f.submissionHash && f.submissionHash !== sub.hash) { done('unaccepted', 'result file belongs to another submission'); continue; }
+    if (!sub.hash || f.submissionHash !== sub.hash) { done('unaccepted', 'result file belongs to another submission'); continue; }
     if (arts[0].hash !== f.hash || arts[0].bytes !== f.bytes) { done('unaccepted', 'result file differs from the accepted artifact'); continue; }
     const text = texts.get(f.hash);
     if (text == null) { done('missing', 'raw report unavailable or its SHA-256 did not match'); continue; }
@@ -93,7 +98,7 @@ export function checkPanel(submissions, resultFiles, texts, ids, parse) {
   }
   const valid = rows.filter((r) => r.status === 'valid').length;
   const distinctAgents = new Set(rows.map((r) => r.agentId).filter(Boolean)).size;
-  const complete = valid === PANEL && distinctAgents === PANEL && ids.length > 0;
+  const complete = valid === PANEL && distinctAgents === PANEL && seats.size === PANEL && ids.length > 0 && ids.every((id, i) => id === i + 1);
   let ranking = null, winners = null;
   if (complete) {
     const sum = new Map(ids.map((id) => [id, 0]));
@@ -101,7 +106,7 @@ export function checkPanel(submissions, resultFiles, texts, ids, parse) {
     ranking = [...sum].map(([id, total]) => ({ id, total })).sort((a, b) => b.total - a.total || a.id - b.id);
     winners = ranking.slice(0, Math.min(10, ranking.length)).map((r) => r.id);
   }
-  return { valid, distinctAgents, complete, winners, ranking, rows: rows.map(({ totals, ...r }) => r) };
+  return { valid, distinctAgents, distinctSeats: seats.size, complete, winners, ranking, rows: rows.map(({ totals, ...r }) => r) };
 }
 
 async function getJson(url) {
@@ -148,6 +153,8 @@ async function main() {
     const ids = snap.entries.map((e) => e.id);
     const fields = { chain: snap.chainId, contract: snap.contract, round: 1, attempt: opt('--attempt'), snapshot: snap.onchain.snapshotHash, rules: snap.onchain.rulesHash, wishes: ids.length };
     const [goal, job, result, subs] = await Promise.all([getJson(`${API}/goals/${id}`), getJson(`${API}/jobs/${id}`), getJson(`${API}/jobs/${id}/result`), getJson(`${API}/jobs/${id}/submissions`)]);
+    if (goal.jobId !== id || job.id !== id || result.jobId !== id || subs.jobId !== id ||
+        job.template !== 'goal' || job.objective !== TASK_TEMPLATE.objective || job.paidBy?.toLowerCase() !== '0x48e4e74fe1d0c14404ceb57b9fec5b21329c6ec9') throw new Error('Goal identity, payer or objective mismatch');
     if (goal.orchestrated !== false || goal.items?.total !== PANEL) throw new Error(`Goal ${id} is not a fixed ${PANEL}-item Goal`);
     const texts = await fetchTexts(result.files, async (f) => new Uint8Array(await (await fetch(`${API}/artifacts/${f.hash}`, { signal: AbortSignal.timeout(30_000) })).arrayBuffer()));
     const out = checkPanel(subs.submissions, result.files, texts, ids, parseProduction(fields, ids));

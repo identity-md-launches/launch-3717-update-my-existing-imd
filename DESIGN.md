@@ -1,6 +1,6 @@
 # DESIGN.md: IMD Christmas Tree (V3 mainnet)
 
-Taken from the final source (`web/src/styles.css`, `web/src/App.tsx`, `web/src/ui/*`). The existing site's visual system stays as it was. This release adds the readiness list, the judging request panel, the full-wish summary and a labelled allocation bar, all built from the same tokens.
+Taken from the final source (`web/src/styles.css`, `web/src/App.tsx`, `web/src/ui/*`). The existing site's visual system stays as it was. Earlier releases added the readiness list, the judging request panel, the full-wish summary and a labelled allocation bar. The 14 December release adds the jury rehearsal receipt and the archived 49/50 disclosure. All of them use the same tokens.
 
 ## Direction
 
@@ -21,13 +21,16 @@ A night courtyard around a lit 3D fir. The WebGL scene fills the whole viewport 
 | `--gold` | `#f2c14e` | Primary buttons, links, headings in the panel, winner IDs |
 | `--gold-press` | `#d9a933` | Primary pressed |
 | `--danger` | `#ff8a80` | Errors |
-| ok / warn text | `#9be3bf` / `#ffd28a` | `.note.ok`, `.warn` (status lines, judging pending) |
+| `--ok` | `#9be3bf` | `.note.ok`, `.ref-line.ok`, the receipt's date line (verified, done) |
+| `--warn` | `#ffd28a` | `.warn`, `.stale-note` (pending, blocked) |
+| state shades (raw) | `#123226` / `#184130` hover/pressed, `#2f6650` hover border, `#13301f` selected tile, `#4a3608`/`#fff3cf` fixture and judging pills, `#f6cf6d` primary hover | Interaction states, kept as raw values from the original site |
 
 ## Typography
 
 - One family: `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Mono: `ui-monospace, "SF Mono", Menlo, Consolas` at 13px for addresses and hashes, wrapping anywhere.
 - Scale: `--fs-s 13px`, `--fs-m 15px` (body, line-height 1.5), `--fs-l 17px`, `--fs-xl 20px`, `--fs-xxl 28px`. The probe measured 3 sizes in repeated use at 390 and 1440.
-- Weights: 400 body, 600 labels, tabs and h2/h3, 700 h1 and figures. No all-caps and no letter-spacing.
+- Weights: 400 body, 600 labels, tabs and h2/h3, 700 h1 and figures (including the receipt's 50/50 at `--fs-xxl`). No all-caps and no letter-spacing.
+- Inputs use 16px so iOS does not zoom on focus. That makes six sizes in all. The 14 Dec probe measured at most 3 sizes in repeated use per width.
 - `.num` uses `font-variant-numeric: tabular-nums` for prices, ETH amounts and counts.
 
 ## Spacing, radius, elevation
@@ -49,6 +52,11 @@ A night courtyard around a lit 3D fir. The WebGL scene fills the whole viewport 
 - **Request judging (`JudgingService`)**: says no service is hosted while `serviceUrl` is null. Otherwise it goes from request to fee table to "Approve and pay", which asks for two signatures. The pay button disappears once a payment is sent.
 - **Allocation bar (`.split`, `.split-key`)**: an unlabelled bar with a 2px gap between parts, and a legend below with each share in full. A 5% slice cannot hold text on a phone.
 - **Guide status**: read from the contract when the Guide opens. Values say "Reading…" or "Unavailable", never 0. Dated release notes sit in their own section, marked as static.
+- **Jury rehearsal receipt (`.jury-receipt`, `[data-testid=jury-rehearsal]`)**: a labelled `<section>` on `--surface-2` with a 1px `--line` ring and a 12px radius. It shows a date line in `--ok` (13px/600, "Jury rehearsal · 14 Dec 2026"), the figure "50/50" in `--gold` at `--fs-xxl` 700 with tabular numbers, then "valid reports", one sentence (agents, seats, 12 sample wishes, no gifts awarded) and two 44px links: "View IMD job ↗" (new tab) and "Download proof" (`./evidence/rehearsal-1c355ace.json`). It appears in Judging, under the facts list or under the unavailable notice, and in Operator › Judging evidence. It has no buttons or forms and never feeds the live panel check.
+- **Archived test (`<details>` "Earlier test · 49/50 · Archive")**: nested inside Operator › Judging evidence. It loads the bundled 5754615d evidence the first time it is opened, then shows "N of 50 valid reports" and a "Blocked · task · problem" line per failing item (`[data-testid=archive-check]`).
+- **Signed result controls**: in Operator › Signed result and settlement, a "Download oracle request" `.btn.wide` (disabled until the bound Goal's 50 reports are verified), a labelled "Oracle request ID" input (no autocorrect), the status `.note`, then "Verify signed result".
+- **Owner tab**: the closed-sales reason, a "Launch checklist" with the count of open checks, "After the deadline" guidance and one primary button, "Review steps in Operator". It no longer sends transactions itself.
+- **Scene fallback (`.scene-msg`)**: without WebGL it reads "WebGL is unavailable. You can still read wishes and check your account. Enable WebGL to choose a branch and buy an ornament."
 - **Status notes**: `.note` (muted, 13px), `.note.err` with `role="alert"` for unavailable reads, and `.note.warn` for the judging-pending phase.
 - **Tx card (`.card.tx`)**: walks simulating → confirm in wallet → pending (explorer link) → done (summaries from events) / reverted / cancelled / replaced / error. A pending hash is kept in localStorage and resumed after a reload.
 
@@ -63,5 +71,5 @@ A night courtyard around a lit 3D fir. The WebGL scene fills the whole viewport 
 - **Desktop (>760px)**: the side panel is 400px wide and fixed at the right (top 84px, bottom 16px). It is open by default. The dock (strip and actions) sits bottom-left beside it, and the scene reframes the tree into the space left free.
 - **Phones (≤760px)**: the panel starts closed. The first screen is the tree, Connect, the camera bar, the gift strip and "Hang an ornament"/"Find". Opening it gives a bottom sheet of at most 72dvh with a handle, a sticky heading and safe-area padding. The dock hides while it is open, and Escape or × closes it.
 - **Phones held sideways (min-width 561px, max-height 500px)**: a 340px side panel instead of the sheet, and the camera views collapse into a "View" menu.
-- **≤360px**: tighter header (see the last media block).
+- **≤360px**: tighter header (see the last media block). At 320 the receipt's links wrap onto two lines, and the archive rows wrap anywhere. No horizontal scroll at 320, 390 or 1440 with Operator open (14 Dec check).
 - `prefers-reduced-motion: reduce` turns off transitions.

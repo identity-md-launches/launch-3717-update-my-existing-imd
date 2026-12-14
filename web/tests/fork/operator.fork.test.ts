@@ -16,6 +16,8 @@ import manifest from "../../deployment/mainnet.json";
 import { readAccount, readTree, sendTx, type TxPhase } from "../../src/chain";
 import { REQUIRED_GATES } from "../../src/release";
 import { buildSnapshot, verifySnapshotFile } from "../../src/operator/snapshot";
+import { readOracle, buildOracle } from "../../src/operator/oracle";
+import { uuidWord } from "../../src/operator/goal";
 import { verifySettlement } from "../../src/operator/settlement";
 import { ownerSteps, prepareReview } from "../../src/operator/actions";
 import type { Runtime } from "../../src/config";
@@ -145,16 +147,17 @@ describe.skipIf(!RUN)("operator controls on a mainnet fork (SIMULATED)", () => {
     expect(bind.state).toBe("ready");
     expect(bind.args[0].value).toBe(goal.bytes16);
     await send(ownerWallet, "Bind Goal", "bindGoal", bind.argValues);
-    await mine(5);
-
-    const head = await client.getBlockNumber({ cacheTime: 0 });
-    const fromBlock = head - 2n, toBlock = head - 1n;
+    await mine(80);
+    const request = await buildOracle(client, rt, snap.snapshot, goal.jobId);
+    const fromBlock = BigInt(request.input.window.fromBlock), toBlock = BigInt(request.input.window.toBlock);
+    expect(toBlock).toBe(BigInt(snap.snapshot.cutoffBlocks.lastBefore.number));
+    const id = "aaaaaaaa-0000-4000-8000-000000000001", jobId = "bbbbbbbb-0000-4000-8000-000000000002";
     const doc = await client.readContract({ address: ADDRESS, abi, functionName: "questionDocument", args: [fromBlock, toBlock] }) as string;
     const winners = [4n, 2n, 1n, 5n, 3n]; // N = 5 < 10: every entry wins
     const blk = await client.getBlock();
-    const att = { requestId: keccak256(toHex("SIMULATED-request")), chainId: 1n, questionHash: keccak256(toHex(doc)), answerType: 5,
+    const att = { requestId: uuidWord(id), chainId: 1n, questionHash: keccak256(toHex(doc)), answerType: 5,
       answer: encodeAbiParameters([{ type: "bytes32[]" }], [winners.map((i) => toHex(i, { size: 32 }))]), figure: 0n, fromBlock, toBlock,
-      blockHash: (await client.getBlock({ blockNumber: toBlock })).hash!, panelJobId: keccak256(toHex("SIMULATED-panel")), panelSize: 50, quorum: 50, agreed: 50,
+      blockHash: (await client.getBlock({ blockNumber: toBlock })).hash!, panelJobId: uuidWord(jobId), panelSize: 75, quorum: 50, agreed: 50,
       issuedAt: blk.timestamp, expiresAt: blk.timestamp + 3600n };
     const digest = await client.readContract({ address: ADDRESS, abi, functionName: "attestationDigest", args: [att] }) as Hex;
     const good = await SIMULATED_SIGNER.sign({ hash: digest });
@@ -174,7 +177,12 @@ describe.skipIf(!RUN)("operator controls on a mainnet fork (SIMULATED)", () => {
     const otherRequest = await verifySettlement(client, rt, { to: ADDRESS, data: data(att, good) }, { expectedWinners: expected, caller: carol.address, binding: { ...binding, requestId: keccak256(toHex("another request")) } });
     expect(otherRequest.supported).toBe(false);
     expect(otherRequest.checks.find((c) => c.id === "request-binding")!.ok).toBe(false);
-    const ok = await verifySettlement(client, rt, { to: ADDRESS, data: data(att, good) }, { expectedWinners: expected, caller: carol.address, binding });
+    const api = { ...request.input, id, jobId, status: "attested", questionHash: att.questionHash,
+      window: { ...request.input.window, toBlockHash: att.blockHash }, signature: good,
+      attestation: { ...att, chainId: 1, answerType: "bytes32[]", figure: "0", issuedAt: Number(att.issuedAt), expiresAt: Number(att.expiresAt), fromBlock: Number(fromBlock), toBlock: Number(toBlock) } };
+    const decoded = readOracle(api, id, rt, { fromBlock, toBlock, blockHash: att.blockHash });
+    expect(decoded.transaction.data).toEqual(data(att, good));
+    const ok = await verifySettlement(client, rt, decoded.transaction, { expectedWinners: expected, expectedGoal: goal.bytes16, caller: carol.address, binding: decoded.binding });
     expect(ok.checks.filter((c) => !c.ok)).toEqual([]);
     expect(ok.supported).toBe(true);
 

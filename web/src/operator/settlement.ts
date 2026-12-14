@@ -19,7 +19,7 @@ export interface OracleBinding { requestId: Hex; panelJobId: Hex; fromBlock: big
 export interface SettlementReview { checks: Check[]; supported: boolean; attestation: Attestation | null; signature: Hex | null; winners: number[]; block: bigint | null }
 
 export async function verifySettlement(
-  client: PublicClient, rt: Runtime, tx: { to: string; data: Hex }, opts: { expectedWinners?: number[] | null; binding?: OracleBinding | null; caller?: Address; now?: bigint } = {},
+  client: PublicClient, rt: Runtime, tx: { to: string; data: Hex }, opts: { expectedGoal?: Hex; expectedWinners?: number[] | null; binding?: OracleBinding | null; caller?: Address; now?: bigint } = {},
 ): Promise<SettlementReview> {
   const checks: Check[] = [];
   const add = (id: string, label: string, ok: boolean, detail = "") => checks.push({ id, label, ok, detail });
@@ -51,10 +51,11 @@ export async function verifySettlement(
     let attempt: readonly [Address, bigint, bigint, Hex, number] | null = null;
     if (active > 0n) attempt = await read("attempts", [active]);
     add("attempt", "An attempt is active with a bound Goal", !!attempt && Number(attempt[4]) === 1 && attempt[2] > 0n && !/^0x0+$/.test(attempt[3]), attempt ? `attempt #${active}, Goal ${attempt[3]}` : "no active attempt");
+    if (opts.expectedGoal) add("goal", "Signed result belongs to the reviewed Goal", !!attempt && attempt[3].toLowerCase() === opts.expectedGoal.toLowerCase(), opts.expectedGoal);
     let docHash: Hex | null = null;
     if (a.fromBlock <= a.toBlock) try { docHash = keccak256(toBytes(await read<string>("questionDocument", [a.fromBlock, a.toBlock]))); } catch { docHash = null; }
     add("binding", "Question hash binds chain, contract, attempt, Goal, rules and snapshot", docHash === a.questionHash, docHash ? `contract document ${docHash}` : "question document unavailable");
-    add("panel", "Panel meets the frozen minimums and a majority agreed", a.panelSize >= minPanel && a.quorum >= minQuorum && a.agreed >= minAgreed && a.agreed * 2 > a.panelSize, `${a.agreed}/${a.panelSize} agreed, quorum ${a.quorum}; minimums ${minPanel}/${minQuorum}/${minAgreed}`);
+    add("panel", "Panel meets the frozen minimums and a majority agreed", a.panelSize >= minPanel && a.quorum >= minQuorum && a.agreed >= minAgreed && a.agreed >= a.quorum && a.agreed <= a.panelSize && a.panelSize <= 100 && a.agreed * 2 > a.panelSize, `${a.agreed}/${a.panelSize} agreed, quorum ${a.quorum}; minimums ${minPanel}/${minQuorum}/${minAgreed}`);
     let winners: number[] = [];
     try { winners = (decodeAbiParameters([{ type: "bytes32[]" }], a.answer)[0] as Hex[]).map((h) => Number(BigInt(h))); } catch { winners = []; }
     const want = Number(wishCount < 10n ? wishCount : 10n);

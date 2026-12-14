@@ -41,7 +41,7 @@ describe("production reports are bound to the frozen attempt and the accepted su
     expect(scores).toBe(JSON.parse(good).scores);
   });
   it("50 reports with wrong context and unrelated artifact hashes give no winners", () => {
-    const subs: Submission[] = Array.from({ length: 50 }, (_, i) => ({ hash: "a".repeat(64), nodeKey: `item_${String(i + 1).padStart(4, "0")}`, attempt: 1, outcome: "completed", accepted: true, seat: { agentId: String(i + 1) }, artifacts: [{ name: "result", hash: "f".repeat(64), bytes: 200 }] }));
+    const subs: Submission[] = Array.from({ length: 50 }, (_, i) => ({ hash: "a".repeat(64), nodeKey: `item_${String(i + 1).padStart(4, "0")}`, attempt: 1, outcome: "completed", accepted: true, seat: { tokenId: String(8000 + i), agentId: String(i + 1) }, artifacts: [{ name: "result", hash: "f".repeat(64), bytes: 200 }] }));
     const files = new Map<string, PanelFile>(Array.from({ length: 50 }, (_, i) => {
       const t = `judge-${String(i + 1).padStart(2, "0")}`;
       return [t, { text: JSON.stringify({ schema: "imd-tree-report-v1", chain: 999, contract: "wrong", attempt: 99, snapshot: "wrong", rules: "wrong", taskKey: t, scores: "AAA=" }), url: "x", hash: "f".repeat(64), bytes: 200, submissionHash: "e".repeat(64) }];
@@ -231,7 +231,7 @@ describe("third review: artifact join, finality, import budget, admission, schem
       const h = await sha256Text(text), bytes = new TextEncoder().encode(text).length, sh = (i.toString(16).padStart(2, "0")).repeat(32);
       // judge-28: the accepted row keeps the original rehearsal artifact, the result file points to the simulated report
       const art = i === 28 ? { name: "result", hash: "fbe8372d8e5fd8d3e3c476a1ec9da23c6bd04817ae774f9458cc8969d6269618", bytes: 2557 } : { name: "result", hash: h, bytes };
-      subs.push({ hash: sh, nodeKey: `item_${String(i).padStart(4, "0")}`, attempt: 1, outcome: "completed", accepted: true, seat: { agentId: String(100 + i) }, artifacts: [art] });
+      subs.push({ hash: sh, nodeKey: `item_${String(i).padStart(4, "0")}`, attempt: 1, outcome: "completed", accepted: true, seat: { tokenId: String(8000 + i), agentId: String(100 + i) }, artifacts: [art] });
       files.set(t, { text, url: "x", hash: h, bytes, submissionHash: sh });
     }
     const c = checkPanel(subs, files, [1], (t, k, ids) => parseProductionReport(t, k, ids, ctx));

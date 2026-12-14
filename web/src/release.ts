@@ -18,6 +18,7 @@ export interface ReleaseRecord {
   ready: boolean;
   salesAuthorized: boolean;
   serviceUrl: string | null;
+  operatorMode?: "direct-imd";
   gates: Gate[];
 }
 
@@ -43,7 +44,7 @@ export function releaseProblems(r?: ReleaseRecord): string[] {
   for (const id of new Set(ids)) if (ids.filter((x) => x === id).length > 1) out.push(`gate ${id} appears twice`);
   for (const id of ids) if (!REQUIRED_GATES.includes(id)) out.push(`gate ${id} is not a known gate`);
   for (const g of r.gates ?? []) if (g?.status !== "verified" || typeof g.evidence !== "string" || !g.evidence.trim()) out.push(`gate ${g?.id} is not verified with evidence`);
-  if (!httpsUrl(r.serviceUrl)) out.push("no HTTPS judging service URL");
+  if (!(r.operatorMode === "direct-imd" && r.serviceUrl === null) && !httpsUrl(r.serviceUrl)) out.push("no HTTPS judging service URL");
   return out;
 }
 
@@ -72,7 +73,7 @@ export function closedReason(t: Pick<TreeState, "salesOpened" | "salesOpen" | "b
     const known = (release?.gates ?? []).filter((g) => REQUIRED_GATES.includes(g.id) && g.status === "verified" && !!g.evidence).length;
     const why = !release ? "this release has no readiness record"
       : left > 0 || known < REQUIRED_GATES.length ? `${REQUIRED_GATES.length - known} of ${REQUIRED_GATES.length} judging readiness checks are still open`
-      : releaseProblems(release).length ? "this release names no hosted judging service"
+      : releaseProblems(release).length ? "this release has incomplete judging configuration"
       : "the owner has not authorised sales for this release";
     return t.salesOpen ? `Purchases are off on this site: ${why}.` : `Sales are closed: ${why}.`;
   }

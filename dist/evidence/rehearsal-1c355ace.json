@@ -1,0 +1,363 @@
+{
+  "testOnly": true,
+  "goal": "1c355ace-f742-4377-9377-09eb85d58b8a",
+  "verifiedAt": "2026-12-14T11:09:55.245Z",
+  "projection": "https://the-imd-daily.duckdns.org/tree-v3/rehearsal-only-d0d4cba93761bef10d7555e606aa35bd39a97c349f68f6be8cee04da520ed56c.json",
+  "keccak256": "0xd0d4cba93761bef10d7555e606aa35bd39a97c349f68f6be8cee04da520ed56c",
+  "fixtures": 12,
+  "valid": 50,
+  "agents": 50,
+  "seats": 50,
+  "links": [
+    {
+      "task": "judge-01",
+      "agent": "51070",
+      "seat": "660",
+      "sha256": "32a8ee6ff789cb24b6daf9283eac918e133ab2a25f28df88c39e32d13f275dcf",
+      "submission": "d10f16baf03bd4f17efeb14d2662a0e956775ee0dd528a3a29dfd498ae59117d"
+    },
+    {
+      "task": "judge-02",
+      "agent": "51758",
+      "seat": "1172",
+      "sha256": "8b2e3c122b4343703d3534580ff1ecdb9d5969f1d8f1cef54449e4ccb3706f63",
+      "submission": "f9aa1c39dbd5c1595ae38aa4f6a19ec764f052ba4c3ded15df841a782f8031db"
+    },
+    {
+      "task": "judge-03",
+      "agent": "51530",
+      "seat": "253",
+      "sha256": "2b806ab20d567e329af410fafb20eb58e2eab3c9ef0aaba2a9adffa006b0ef86",
+      "submission": "3200e81c98622c56c81b3c818577e06fc19498478e91f10a6ebec84ca51774ec"
+    },
+    {
+      "task": "judge-04",
+      "agent": "52373",
+      "seat": "229",
+      "sha256": "57e72de6d9b76ef286c321a309b5159ede779caa85c6e051cf3bcf9a1f55d832",
+      "submission": "d53a47b94fc1b01f116d5c6c005bc6271692003dd86cd8281de0c9cd9882d8c9"
+    },
+    {
+      "task": "judge-05",
+      "agent": "52082",
+      "seat": "3",
+      "sha256": "b75892c96f9f136109b9c62942d60a4b7eb438110f44f10fd3d3cfadc18d3c0a",
+      "submission": "7bfd30092c352d957f873045eb3650303021f722812fd301892674175ab48d11"
+    },
+    {
+      "task": "judge-06",
+      "agent": "50985",
+      "seat": "1081",
+      "sha256": "69c806f46c4f99dfd5b71f8eacdc090c6f43dad7f68a445abb03831441aa7e41",
+      "submission": "8e94da1a13067f2aa46d731b6c676761f480d76bb92b222b31da2309a6e21793"
+    },
+    {
+      "task": "judge-07",
+      "agent": "51305",
+      "seat": "798",
+      "sha256": "0050d4b2c6cb17dcc5b7b08967b43289bf802ef6958538b80ab8d68bb692b6bb",
+      "submission": "e0b33cefad0d6ce79feb56bb520e12a4f024de85ce3488e4d03d5c5fd6bb10f9"
+    },
+    {
+      "task": "judge-08",
+      "agent": "52718",
+      "seat": "491",
+      "sha256": "562c935c5cd232b8b09dc046e46ddfcf132b36fb878b7782be976e34e585ede2",
+      "submission": "5bc36901f42189153ac2f3cb5db3bbfca0b66b92c993e3c4993d1696f681ae05"
+    },
+    {
+      "task": "judge-09",
+      "agent": "56637",
+      "seat": "262",
+      "sha256": "1ed7e57c49d91d74d21b42481f560305c151c6c7ae153b87c9af839c5b93d25f",
+      "submission": "20641e8d5665c3878eba3741fac47766768f16ed555fe0db793c8b0cb463596c"
+    },
+    {
+      "task": "judge-10",
+      "agent": "52231",
+      "seat": "832",
+      "sha256": "7b899e53c57c0286d75268d3c4b1995322c14658e60f8ac1a708a44f0b9505ef",
+      "submission": "15a7c7fc0447cb6256bb57078395578bcd94be459989a867fed59f27a5aa02f3"
+    },
+    {
+      "task": "judge-11",
+      "agent": "51226",
+      "seat": "1602",
+      "sha256": "14be969c25722d2c1e12081014b3752ddefc8b70e78886d03618ca0519b69802",
+      "submission": "26697bd69237fa204519d4ea56b9d86780db694eb679784939b4df284f9ad02f"
+    },
+    {
+      "task": "judge-12",
+      "agent": "53916",
+      "seat": "1739",
+      "sha256": "46dfb7c4b6b5a14fc8dbbe40d071840c778765718b1eabc7d5707f3e0157dfd7",
+      "submission": "b4e969f832ed355677c781609522db619a87f4091c229c663ea2a34ce5f57aa4"
+    },
+    {
+      "task": "judge-13",
+      "agent": "51168",
+      "seat": "559",
+      "sha256": "c1d24a39ebe656098032874bfdb0249a443d79e088dbb2c8cb3c52ab033172f5",
+      "submission": "f1aebdbcd55161ac829780dd9fb126475296d079a5f242b717ac03c90f2851f2"
+    },
+    {
+      "task": "judge-14",
+      "agent": "52129",
+      "seat": "1710",
+      "sha256": "f432933f76d9f56035f7decada4aa701ec6ff5e99a69ee914c8dc70a259737c0",
+      "submission": "9d9144b74d17097466cd6f6f682575cccac2f5440a8ec73d1c3fd94bdfc58bbf"
+    },
+    {
+      "task": "judge-15",
+      "agent": "51017",
+      "seat": "1129",
+      "sha256": "c64d8e640106d8790a6f3df86f389bde494c99d09470b3ddc64a8368d9918da3",
+      "submission": "6cace2f71605aa4c13e3d7e639d5d89ec570553131e31939450432c1f8e99b55"
+    },
+    {
+      "task": "judge-16",
+      "agent": "52584",
+      "seat": "468",
+      "sha256": "59ace0ef5603d4f0f6feec5d6fd861dd3c516bd50ad0ecfe93badc52ad3ddd4e",
+      "submission": "9e23c720c275f3ff29dbc210d5326d7280f2ba0850de83be4f90c05fd99066e2"
+    },
+    {
+      "task": "judge-17",
+      "agent": "53923",
+      "seat": "362",
+      "sha256": "97f321eee766bf53935e0310a417abea759546dd7bd2bf087378bba3b072fd4f",
+      "submission": "d38ec296c5442d0a1067d84e649df9c8b9aaf806cc5f810773ecf087c8f10cc8"
+    },
+    {
+      "task": "judge-18",
+      "agent": "51534",
+      "seat": "963",
+      "sha256": "b291aa9fecd5bac0b0f5d67fd4eee682d93a999e189c45d6df6a7df65a99ce8c",
+      "submission": "1ff35d6b559cabd99097657bf84fd10423c05436470d2994d932bc791a54a4cd"
+    },
+    {
+      "task": "judge-19",
+      "agent": "53909",
+      "seat": "32",
+      "sha256": "4da65638440e2056c0f564ab4c6ee37dec0357dafcc12a9bf752460d87c6656b",
+      "submission": "182ed6c559769f6d2aa3fcc40930f67617c68422d1545e09596f321535effa9f"
+    },
+    {
+      "task": "judge-20",
+      "agent": "51169",
+      "seat": "715",
+      "sha256": "86ee8e26c050a22bec2a3744124a43a7cf11240c03ed513d13e6a13872c3adea",
+      "submission": "ad676775c0f96e3c8ddbe46ffc62a0d212f61901d539bbaeab7e3f8a241c9785"
+    },
+    {
+      "task": "judge-21",
+      "agent": "51163",
+      "seat": "281",
+      "sha256": "4b285f680ec7f6d19036664b35641f0adf87514a72949705ec32c6e0ab703e41",
+      "submission": "21c3984cbe6a1da082d65fa3dd6bc25d9eba1d1ddbf2aec6b79a5feefa19c06b"
+    },
+    {
+      "task": "judge-22",
+      "agent": "52114",
+      "seat": "1430",
+      "sha256": "50832adb39739d59be0980872d32dd78aa4d90cbf3f7f97218fefa7348ec6be2",
+      "submission": "a7f05788efb5abe3508e31140a7807fe5a678192238b8bd485a3c58ac4c6997c"
+    },
+    {
+      "task": "judge-23",
+      "agent": "54155",
+      "seat": "1550",
+      "sha256": "d223dd4b99d7e2ef001de15b8a64942f703f25835fd8c40b21f58a43bc678349",
+      "submission": "81e7e9d743b46c1f2dfbe9af2e21a2d6d622a5b4d8fdc4a3ea629a5f54427ff4"
+    },
+    {
+      "task": "judge-24",
+      "agent": "52171",
+      "seat": "539",
+      "sha256": "857875d13cfa8eeb9d67529e6ed14f9030eedb07fff2c5c1d11f69d47b05d5e5",
+      "submission": "e7effcf8698dddbd9331be27c716cfc696f7776dcfd462e44ef00e2e52463385"
+    },
+    {
+      "task": "judge-25",
+      "agent": "53927",
+      "seat": "1765",
+      "sha256": "db2012cdadd59745cee9c13941644a5d343384258cd783b15f0cbaaee226d6cf",
+      "submission": "51f7fab30e5d9cc6641079cc812de9cfb734f061898a4225cdf1a3a5920303b2"
+    },
+    {
+      "task": "judge-26",
+      "agent": "51067",
+      "seat": "781",
+      "sha256": "2b9cb2e293e277636a95854f040e7fa30ec387230ab595aab3aaa76f96b66962",
+      "submission": "b244673025c645f131b5db14d6ed89e33a56c88f99b7f8d7ac6372c239c74f94"
+    },
+    {
+      "task": "judge-27",
+      "agent": "55405",
+      "seat": "1917",
+      "sha256": "b8df6fb3584503e2f08b85a8c9a912610de5aeac8991ef909ad3c4d4fe152991",
+      "submission": "690bf42cfa06e76813fe64df482a2b1bbf6b3bc28519ab5497a3d2f32381a018"
+    },
+    {
+      "task": "judge-28",
+      "agent": "51083",
+      "seat": "1581",
+      "sha256": "8d2939b4b54635bd6bb9337e95960adaebc94c7f480dea702dc11d39459c7313",
+      "submission": "ab38776119bc79eee05aafe478a46ab7d7a54448e0ae6417ac1b2b2811abeecd"
+    },
+    {
+      "task": "judge-29",
+      "agent": "52145",
+      "seat": "460",
+      "sha256": "e8e5cdeedcb79ba8ef4a2b7928d293ba686b2a23ba2bda2e8890e25c018007fa",
+      "submission": "d9b744c5869c0b8adee4b86aceed07c12ea99e4d3d953c2c9b6e63bdf26d3756"
+    },
+    {
+      "task": "judge-30",
+      "agent": "51476",
+      "seat": "1782",
+      "sha256": "220615bbf48492a145c7a2dfd1633993797909a4dbd7a1eb6a7c03dff675d4fc",
+      "submission": "aa221b55a72245e410e41a4b51a65ad7b4b8dda7bf58a6234573ede2a3211db0"
+    },
+    {
+      "task": "judge-31",
+      "agent": "52423",
+      "seat": "1056",
+      "sha256": "9336ac88dbbfdbcd7cc85251d73b4720b9ad0abe744e7c5d4152f94950c09d8c",
+      "submission": "3166937f9e516ecbac61e864ed6e87901ec68c690698d498f74fac2e324510d2"
+    },
+    {
+      "task": "judge-32",
+      "agent": "51450",
+      "seat": "1616",
+      "sha256": "db144942106cffb84be5cbc0637403469f2f5bae761e39d56bff58b1f0935652",
+      "submission": "ae251994c20a13c1a800254a0b7b9b373dc79dab597a7b4846aa5fa0de40061d"
+    },
+    {
+      "task": "judge-33",
+      "agent": "51082",
+      "seat": "1514",
+      "sha256": "1598547b801744c255d250576e47e393eeb857f75d2a093d4d3ccc644e2a8c60",
+      "submission": "ae1834e2e3ba8188716a478e7b88648dcd93393473b54d104104beb3e8155ad9"
+    },
+    {
+      "task": "judge-34",
+      "agent": "51216",
+      "seat": "470",
+      "sha256": "c9edc3bcb1a7383c34628c2c2847a2704d4608e2a0b19b7b0d5e17c45e11a77a",
+      "submission": "ecd4515899d9a7f25619a9992f5ad7fa83f64ad409686382f9fc4aa1f83d2b58"
+    },
+    {
+      "task": "judge-35",
+      "agent": "51522",
+      "seat": "1161",
+      "sha256": "54a849331e906c5d7a6a41e494c9d953acbca160c5c9e66e801377d3c538b225",
+      "submission": "8e966db2d5dc14dbb55c0066666546e567cdcfa92792db987a57818c7cfc59dc"
+    },
+    {
+      "task": "judge-36",
+      "agent": "50969",
+      "seat": "1626",
+      "sha256": "f099774a5891e9d097c0baef1ffe55f09fb682bb5456192fdd2adc32227b63c9",
+      "submission": "040f8a39e6ce2ad2aa608ec665619740a97e1966d589a7fcc039ed74c96f9945"
+    },
+    {
+      "task": "judge-37",
+      "agent": "51462",
+      "seat": "1813",
+      "sha256": "78d92dab8b097e6ec9d12010ef7635b1105d60537b9292fdb93ffae593d9009f",
+      "submission": "50e613805598eebccc2436e4df80f7ad31271e9301bbcdd6b792bcf6cc51ad04"
+    },
+    {
+      "task": "judge-38",
+      "agent": "52447",
+      "seat": "750",
+      "sha256": "3b1dca2c35b6b5c63f2fc77135fd606cc4cf7e7c04e587c2158e914fba391d1b",
+      "submission": "5173c6e34061f575645397178f4866d4c8f9fa3f14ccc09a4346be1bd7e6749e"
+    },
+    {
+      "task": "judge-39",
+      "agent": "51031",
+      "seat": "59",
+      "sha256": "1d74709413c5a44b9c0a5be6c21d1bcfc7f3c74a0198903c4949dd79d498c35d",
+      "submission": "44c684c37a7d18a24a44c1138d8ca1632b794bc42b2b32174ab78908b936b68f"
+    },
+    {
+      "task": "judge-40",
+      "agent": "52438",
+      "seat": "1600",
+      "sha256": "44a0967b1f1aca1f79b8b370889588fc9b701dd88a369699731819c97467129b",
+      "submission": "1a0660370a2360c22096d75c32a1f250a1ab9557a2dcc36d970c28a8c4518080"
+    },
+    {
+      "task": "judge-41",
+      "agent": "51509",
+      "seat": "879",
+      "sha256": "95bc09d0dbd1a8d36552b6b02fb202637d7f5926a7daacddb4b72e9f60bd96ee",
+      "submission": "6547a4a081726596af594ba5d7f37fea36d226de732e938639263635e5ba0055"
+    },
+    {
+      "task": "judge-42",
+      "agent": "51368",
+      "seat": "1843",
+      "sha256": "999a98c5e057b8736ca6eb7c53f4b6f1fbdfad2bf4def973f4a9405a58efdda4",
+      "submission": "1eb660e0010e2afbfec38504b0202695aedab7272bf1234dd94396413f51a810"
+    },
+    {
+      "task": "judge-43",
+      "agent": "51064",
+      "seat": "1001",
+      "sha256": "79b787e79ea603bcf3a7ee3c83305e06ef17024af19ddccd03645e1da2724a05",
+      "submission": "f788cab20b63086ddf3111197e76eb28281bc5d0b1a6f78ce06e06cd96482e08"
+    },
+    {
+      "task": "judge-44",
+      "agent": "51021",
+      "seat": "61",
+      "sha256": "43bfe14f179fc7b088adefe0133e111b49c61c3c058fdf8e3b733a3b2735c151",
+      "submission": "98798554762ec897ea478ef3ce79438d528b33594a7cea72cc94ef9be347491b"
+    },
+    {
+      "task": "judge-45",
+      "agent": "52382",
+      "seat": "972",
+      "sha256": "e55f814fbab6f60806b9f9f1a354cb5bc37954485ab087458af065ae562f3655",
+      "submission": "7c6fee94c7e5be6dccce4793dedc61413aeed6aae015ac7221227b5310d64b2e"
+    },
+    {
+      "task": "judge-46",
+      "agent": "52453",
+      "seat": "1544",
+      "sha256": "dad96fe16bdfef20e0c8a2faec58387650ffd90e0d1247673b362047bdf4a1b1",
+      "submission": "a05804570f8bc121a9e605a496733969b935c58f96018df980d05529c6836f1a"
+    },
+    {
+      "task": "judge-47",
+      "agent": "52466",
+      "seat": "662",
+      "sha256": "b05459f0e7576d6650a7dee4179f1c785f0a712f7807d85992be8bb5937ea960",
+      "submission": "f855832f9444d2bb596a1a818cd9c89e2573b4928f7ec4c33347b0489a1ea566"
+    },
+    {
+      "task": "judge-48",
+      "agent": "51093",
+      "seat": "1528",
+      "sha256": "ae8bc3d5548409459b78a799a6dd24e21222b01d3bd5368ba72816168c811ec5",
+      "submission": "975b33bd5b821b90ceaf67751cf02adbadbaf9b151894638c960ee5f7f4fb23a"
+    },
+    {
+      "task": "judge-49",
+      "agent": "50999",
+      "seat": "1219",
+      "sha256": "d1cc0f70411c77044a3e00d269bd518f5d86bbe6c0b3960488e19cfdefc0775a",
+      "submission": "6f5463976f145abdf2f52a46ea64344847e034ca5c150634c5736951352f625a"
+    },
+    {
+      "task": "judge-50",
+      "agent": "53942",
+      "seat": "723",
+      "sha256": "b4f7fba5a7e7dd20c94685546196a1815330a8ecf703548eea190a9b78b33d05",
+      "submission": "74da15f31b0a85f35e862e5453c71537be479ae0720cb4dbef54cfd291d440a4"
+    }
+  ]
+}

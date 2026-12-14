@@ -123,7 +123,7 @@ export function JudgingService({ rt, wallet, ready, afterCutoff, hasWishes, sett
   }, [base, id, waiting]);
 
   if (settled) return null;
-  if (!base) return <p className="note" data-testid="service-status">Pending: no judging service is hosted, so judging cannot be requested here and no reports exist. IMD site hosting serves static files only.</p>;
+  if (!base) return <p className="note" data-testid="service-status">Pending: no judging service is hosted. After the cutoff, open Operator to check the 50 reports and verify the signed result using the IMD request ID. The owner commissions the Goal separately.</p>;
 
   const request = () => run(async () => setOrder(await callService<OrderView>(base, "/v1/judging-requests", {})));
   const pay = () => run(async () => {

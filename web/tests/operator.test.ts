@@ -53,7 +53,7 @@ describe("rehearsal evidence (job 5754615d)", () => {
 });
 
 describe("panel rules", () => {
-  const mkSubs = (agents: string[]): Submission[] => agents.map((a, i) => ({ hash: "a".repeat(64), nodeKey: `item_${String(i + 1).padStart(4, "0")}`, attempt: 1, outcome: "completed", accepted: true, seat: { agentId: a }, artifacts: [{ name: "result", hash: "b".repeat(64), bytes: 100 }] }));
+  const mkSubs = (agents: string[]): Submission[] => agents.map((a, i) => ({ hash: "a".repeat(64), nodeKey: `item_${String(i + 1).padStart(4, "0")}`, attempt: 1, outcome: "completed", accepted: true, seat: { tokenId: String(8000 + i), agentId: a }, artifacts: [{ name: "result", hash: "b".repeat(64), bytes: 100 }] }));
   const report = (task: string, ids: number[], f = (id: number) => [id % 41, 3, 4]) => JSON.stringify({ schema: "tree-rehearsal-v1", task, scores: ids.map((id) => ({ id, sincerity: f(id)[0], originality: f(id)[1], impact: f(id)[2] })) });
   const files = (ids: number[], over: Record<string, string | null> = {}) => new Map(Array.from({ length: 50 }, (_, i) => {
     const t = `judge-${String(i + 1).padStart(2, "0")}`;
@@ -68,6 +68,19 @@ describe("panel rules", () => {
     expect(c.winners![0]).toBe(30);
     const tie = rankTotals(new Map([[5, 10], [2, 10], [9, 3]]));
     expect(tie.winners).toEqual([2, 5, 9]); // N < 10: all three
+  });
+  it("rejects reused or absent seats even when the agents differ", () => {
+    const s = mkSubs(agents);
+    s[4].seat!.tokenId = s[2].seat!.tokenId;
+    delete s[7].seat!.tokenId;
+    const c = checkPanel(s, files(IDS), IDS);
+    expect(c.blocking.map(r => r.status)).toEqual(["duplicate-seat","invalid"]);
+    expect(c.winners).toBeNull();
+  });
+  it("finds JSON reports but rejects conflicting file formats", () => {
+    const f = { path: "artifacts/goal/items/judge-01/result.json", hash: "a".repeat(64), bytes: 42, url: "" };
+    expect(judgeFiles([f]).get("judge-01")).toEqual(f);
+    expect(judgeFiles([f,{ ...f, path: f.path.replace(".json", ".md") }]).get("judge-01")?.duplicate).toBe(true);
   });
   it("duplicate agents, missing, malformed, out-of-range and partial coverage all block", () => {
     const ids = [1, 2, 3];

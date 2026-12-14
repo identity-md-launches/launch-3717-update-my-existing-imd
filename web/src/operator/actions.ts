@@ -57,7 +57,7 @@ export function ownerSteps(rt: Runtime, t: TreeState, c: StepContext): Step[] {
       owner, { ok: !t.salesOpened, text: t.salesOpened ? "Sales already opened: terms are frozen" : "Sales not opened yet" },
       { ok: !!c.termsArgs, text: c.termsArgs ? "Validated owner proposal imported (owner.mjs setupProposals)" : "Import the operator's unsigned setJudgingTerms proposal" },
       // Its own postcondition (gate onchain-terms: the rulesHash this call writes) cannot be a precondition.
-      (() => { const n = termsProblems(c.release).length; return { ok: n === 0, text: n ? `${n} release preconditions open besides onchain-terms (signer commitment, panel and hosting among them)` : gates ? "Every release gate except onchain-terms, which this call sets, is verified" : "All release gates verified" }; })(),
+      (() => { const n = termsProblems(c.release).length; return { ok: n === 0, text: n ? `${n} release preconditions open besides onchain-terms (including signer, panel and public access checks)` : gates ? "Every release gate except onchain-terms, which this call sets, is verified" : "All release gates verified" }; })(),
     ], t.salesOpened, "Repeatable until openSales; the signer and panel numbers become permanent at openSales."),
     mk(2, "open", "Open sales after acceptance", "openSales", [], [
       owner, { ok: termsSet, text: termsSet ? `Terms set (signer ${t.oracleSigner})` : "Terms not set: no oracle signer" },

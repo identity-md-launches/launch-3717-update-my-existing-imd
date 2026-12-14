@@ -1,3 +1,4 @@
+import { JuryRehearsal } from "./ui/JuryRehearsal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccount, useWalletClient } from "wagmi";
 import { OperatorPanel } from "./operator/OperatorPanel";
@@ -170,7 +171,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   useEffect(() => {
     if (!canvas.current) return;
     let s: TreeScene;
-    try { s = new TreeScene(canvas.current); } catch { setSceneMsg("This browser could not start WebGL. The controls still work."); return; }
+    try { s = new TreeScene(canvas.current); } catch { setSceneMsg("WebGL is unavailable. You can still read wishes and check your account. Enable WebGL to choose a branch and buy an ornament."); return; }
     scene.current = s;
     let active = true;
     const diagnostics = s.diagnostics();
@@ -477,7 +478,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
         {tab === "account" && <AccountPanel tree={tree} acct={acct} error={accountError} onRetry={retryAccount} ready={ready} isConnected={!FIXTURE && isConnected} busy={busy} run={run} address={address} />}
         {tab === "rules" && (FIXTURE ? <section><p className="note">Fixture view: the contract is not read here. Open the site without <span className="mono">?fixture</span> to see the live terms.</p></section> : <RulesPanel rt={rt} tree={tree} error={publicError} slots={slots} />)}
         {tab === "judging" && <JudgingPanel rt={rt} tree={tree} error={publicError} ready={ready} busy={busy} run={run} isOwner={isOwner} wallet={wallet} />}
-        {tab === "setup" && tree && isOwner && <OwnerPanel rt={rt} tree={tree} ready={ready} busy={busy} run={run} toOperator={() => { setTab("operator"); headingRef.current?.focus(); }} />}
+        {tab === "setup" && tree && isOwner && <OwnerPanel rt={rt} tree={tree} toOperator={() => { setTab("operator"); headingRef.current?.focus(); }} />}
         {tab === "export" && <ExportPanel rt={rt} tree={tree} />}
         {tab === "operator" && (FIXTURE ? <section><p className="note">Fixture view: operator review reads the live contract. Open the site without <span className="mono">?fixture</span>.</p></section> : <OperatorPanel rt={rt} client={client} tree={tree} error={publicError} address={isConnected ? address : undefined} scope={accountScope} claimable={acct?.claimable ?? null} ready={ready} busy={busy} run={run} />)}
 
@@ -1010,7 +1011,7 @@ function RulesPanel({ rt, tree, error, slots }: { rt: Runtime; tree: TreeState |
 
 const PHASE_TEXT: Record<Phase, string> = {
   "terms-pending": "Pending: the contract has no judging terms and no oracle signer, so sales are closed.",
-  "ready-to-open": "Pending: judging terms are set, and the owner has not opened sales. This site does not offer that call.",
+  "ready-to-open": "Pending: judging terms are set, and the owner has not opened sales. Opening sales requires the owner and a verified release.",
   "sales-open": "Pending: judging can start after 2027-01-01 00:00 UTC.",
   "no-wishes": "Sales ended with no paid wishes. There is nothing to judge.",
   "awaiting-start": "Pending: sales ended. Waiting for the owner to start the judging attempt.",
@@ -1021,7 +1022,7 @@ const PHASE_TEXT: Record<Phase, string> = {
 };
 
 function JudgingPanel({ rt, tree, error, ready, busy, run, isOwner, wallet }: { rt: Runtime; tree: TreeState | null; error: string | null; ready: boolean; busy: boolean; run: (r: TxRequest) => Promise<void>; isOwner: boolean; wallet?: WalletClient }) {
-  if (!tree) return <section><h2 className="sr-only">Judging status</h2><Unavailable error={error} /><Readiness rt={rt} /></section>;
+  if (!tree) return <section><h2 className="sr-only">Judging status</h2><Unavailable error={error} /><JuryRehearsal /><Readiness rt={rt} /></section>;
   const phase = judgingPhase(tree);
   const rows = winnerRows(tree, tree.settledAmount);
   const STATUS = ["None", "Active", "Voided", "Settled"];
@@ -1037,6 +1038,7 @@ function JudgingPanel({ rt, tree, error, ready, busy, run, isOwner, wallet }: { 
       </dl>
       {tree.attempts.length > 0 && <ul className="list">{tree.attempts.map((a) => <li key={a.id}>#{a.id}: {STATUS[a.status] ?? a.status}, started {formatUtc(a.startedAt)}{/^0x0+$/.test(a.goalId) ? ", no Goal bound" : <>, Goal <span className="mono">{a.goalId}</span></>}</li>)}</ul>}
       {phase === "bind-expired" && <button className="btn wide" disabled={!ready || busy} onClick={() => run({ label: "Void expired attempt", functionName: "voidExpiredAttempt" })}>Void the expired attempt</button>}
+      <JuryRehearsal />
       {!FIXTURE && <><h3>Request judging</h3>
       <JudgingService rt={rt} wallet={wallet} ready={ready} afterCutoff={tree.blockTime >= tree.deadline} hasWishes={tree.wishCount > 0n} settled={tree.settled} /></>}
       <h3>Verified winners</h3>
@@ -1047,8 +1049,8 @@ function JudgingPanel({ rt, tree, error, ready, busy, run, isOwner, wallet }: { 
       <Readiness rt={rt} />
       <h3>How judging works</h3>
       <ol className="hint list">
-        <li><strong>Snapshot.</strong> After the cutoff, the owner starts one attempt. The contract fixes a snapshot hash of every paid wish, the count and the gifts contributed.</li>
-        <li><strong>{INTENDED_JUDGES} agents.</strong> The owner binds a Goal in which {INTENDED_JUDGES} distinct, independent agents each score every anonymized wish: sincerity 40, originality 30, positive impact 30. Wallets, spending and referrals are not inputs.</li>
+        <li><strong>Snapshot.</strong> After the cutoff, the owner exports the finalized list of paid wishes and verifies its hash against the contract.</li>
+        <li><strong>{INTENDED_JUDGES} agents.</strong> Agents score each wish on sincerity (40), originality (30) and positive impact (30). The owner checks all 50 reports and distinct seats before starting the one-hour window to bind that exact Goal.</li>
         <li><strong>Verdict verification.</strong> A separate oracle panel (at least the frozen minimums, and more than half of its seats agreeing) checks those reports and the aggregation, then signs the top min(10, N) wish IDs.</li>
         <li><strong>Settlement.</strong> Anyone can deliver the signed verdict. The contract checks the signature, the snapshot and the panel numbers, then credits the gift pool in equal shares.</li>
       </ol>
@@ -1071,21 +1073,17 @@ function Readiness({ rt }: { rt: Runtime }) {
   </>;
 }
 
-function OwnerPanel({ rt, tree, ready, busy, run, toOperator }: { rt: Runtime; tree: TreeState; ready: boolean; busy: boolean; run: (r: TxRequest) => Promise<void>; toOperator: () => void }) {
-  const off = !ready || busy;
-  const phase = judgingPhase(tree);
+function OwnerPanel({ rt, tree, toOperator }: { rt: Runtime; tree: TreeState; toOperator: () => void }) {
+  const count = openGates(rt.manifest.release).length;
   return (
     <section aria-labelledby="owner-h">
       <h2 className="sr-only" id="owner-h">Owner controls</h2>
-      <p>Shown because the connected wallet is the contract owner. Each action opens your wallet for review; nothing is sent without your signature.</p>
-      <h3>1. Start the judging attempt</h3>
-      <p className="hint">Available after 2027-01-01 00:00 UTC with at least one paid wish and no active attempt.</p>
-      <button className="btn btn-primary wide" disabled={off || phase !== "awaiting-start"} onClick={() => run({ label: "Start judging attempt", functionName: "startAttempt" })} data-testid="start-attempt">Start attempt</button>
-      <h3>2. Bind the Goal</h3>
-      <p className="hint">Binding takes no typed ID. It needs the reviewed fixed 50-item Goal body, the service's admitted record for that exact request with the fee paid, then a re-read and simulation. A wrong Goal can hold the gift pool until the service signs a failure.</p>
-      <button className="btn wide" onClick={toOperator} data-testid="bind-goal">Review the Goal and bind under Operator</button>
-      <h3>Not offered here</h3>
-      <p className="note warn">Setting judging terms and opening sales are not offered: {openGates(rt.manifest.release).length} readiness checks are open. Unsigned proposals for review are in the repository under docs/owner. The full ordered list, with ABI signatures, preconditions and simulation, is under Operator.</p>
+      <p className="note">{closedReason(tree, rt.manifest.release) ?? "Sales are open."}</p>
+      <h3>Launch checklist</h3>
+      <p>{count ? count + " checks remain in this release." : "Check the live contract before signing."} Review the judging terms and sales authorization under Operator. Opening sales permanently locks the signer and rules.</p>
+      <h3>After the deadline</h3>
+      <p>Verify the finalized paid wishes and all 50 reports first. Starting an attempt gives you one hour to bind the verified Goal.</p>
+      <button className="btn btn-primary wide" onClick={toOperator} data-testid="bind-goal">Review steps in Operator</button>
     </section>
   );
 }

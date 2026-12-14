@@ -1,4 +1,74 @@
-# Validation, 12 December 2026 (this revision)
+# Validation, 14 December 2026 (this revision)
+
+Run on the build machine with Node 24.21.0 and npm 11.19.0. The verifier checks paths and bytes only. These results carry no independent authority.
+
+## Scope: the pinned upgrade patch
+
+- Base: project revision `cd37e421c8bd88bd2a695118061b4a19e19ed409` (HEAD before this change).
+- Patch: `https://the-imd-daily.duckdns.org/tree-v3/upgrade.patch`, downloaded to an empty folder outside the repository. 137,935 bytes. `sha256sum` gave `36f0fa30c213714cb4bee823b51e12234f3b878e4f0947af12bcdb9e1528ceba`, which equals the pinned value. Checked again right before `git apply --check` (passed), then `git apply` (applied). 28 files: 19 modified, 9 added. No build configuration, `package.json`, lockfile, `.github/` or `.git/` path is touched.
+- Read before applying. Everything stays closed: `ready: false`, `salesAuthorized: false`, `serviceUrl: null`. Contract `0xfe324945bf6dd21f293cfadeabf2515a76874055` and owner `0x48E4E74fE1d0c14404cEB57B9fec5b21329C6ec9` are unchanged. Prices, payout rules, the 3D scene, slots, frogs and the wallet connector are untouched. The patch:
+  - adds the 14 Dec jury rehearsal receipt (`web/src/ui/JuryRehearsal.tsx`, Goal `1c355ace-f742-4377-9377-09eb85d58b8a`, 50/50 reports, 50 agents, 50 seats, 12 sample wishes, `testOnly: true`) to **Judging** and **Operator › Judging evidence**;
+  - moves the earlier 49/50 rehearsal (5754615d, judge-28 malformed) into its own collapsed disclosure, "Earlier test · 49/50 · Archive", which loads only when opened;
+  - rejects reused or missing seat token IDs (`duplicate-seat`), requires 50 distinct seats, and reads `result.json` as well as `result.md`;
+  - adds reading of IMD oracle responses (`web/src/operator/oracle.ts`), with tests against a public historical response and the Tree's own signed format test;
+  - updates readiness to 4 of 11 checks verified (was 2), with `onchain-terms`, `terminal-failure`, `signer-continuity` and others still open;
+  - replaces the Owner tab's direct `startAttempt` button with a checklist that links to Operator, where the ordered owner steps (validate before bind) stay as they were.
+- No chain action, IMD fee, Goal or oracle request was made by this job.
+
+## Commands and results
+
+| Command | Result |
+| --- | --- |
+| `cd web && npm ci` | Installed 122 packages from the lockfile |
+| `npm test` (`vitest run`, in `web/`) | **12 files passed, 3 fork files skipped. 93 passed, 8 skipped.** New: `jury-rehearsal.test.tsx` (receipt equals the published proof, 50 distinct tasks/agents/seats/hashes/submissions, no buttons/forms), `oracle.test.ts`, `tree-signature.test.ts`, duplicate-seat and JSON report tests |
+| `npx tsc -b` (typecheck, also the first step of `npm run build`) | Clean, exit 0 |
+| `npm run build` (in `web/`) | Passed. 8 immutable model assets verified. `imd-deployment.json` lists 78 assets (3,622,041 bytes). `release-inventory.json` has 79 files, source tree `9d3da9d0988f3de6ab5e5a93fc3c5644342a0587` (git tree of `web/`), and the copy goes to `dist/` |
+| `node --test judging/aggregate/aggregate.test.mjs judging/protocol/protocol.test.mjs operator/check-goal.test.mjs` | **34 passed** (new: duplicate seat with a different agent, missing artifact link) |
+| `node operator/check-goal.mjs rehearsal` | Exit 2, as intended. The archived 5754615d stays at 49 of 50, judge-28 malformed |
+| `cd service && npm ci && npm test` | **20 passed** (`node_modules` removed afterwards) |
+| Scratch browser check (`test/scratch/check.mjs`, Playwright Chromium headless shell 1255 with SwiftShader WebGL, export served from `dist/` by a loopback static server) | **36/36 passed** at 390×844, 1440×900 and 320×640: the main action on the first screen; no horizontal overflow; the Judging tab shows "Jury rehearsal · 14 Dec 2026, 50/50 valid reports … 12 sample wishes"; pending readiness ("4 of 11 checks verified"); "Download proof" resolves to `./evidence/rehearsal-1c355ace.json` with `valid: 50, fixtures: 12`; jury links ≥ 44 px; Operator says "Sales are closed: 7 of 11 judging readiness checks are still open"; Operator › Judging evidence shows the receipt with no live panel check; the archive opens **by keyboard** (focus + Enter) and shows "49 of 50 valid reports. Blocked · judge-28"; no script errors; no failed local files. Live mainnet reads: gift pool 0 ETH, 0/10,000 ornaments, 0 paid wishes, "Sales closed: judging pending" |
+| `node .imd/reads/skills/design-critic/scripts/taste.mjs --out test/scratch/taste` | **16/16 passed** (render, layout at 320/390/1440, targets, contrast, casing, tracking, eyebrows, type-sizes, type-faces, glyphs, slogans, repetition, copy-budget, chrome, motion, share). Type sizes: 13/15/17 px at 390 and 13/15/20 px at 1440. **Limitation:** with WebGL on, SwiftShader on this machine was too slow for the probe's 30 s screenshot and 3-minute caps (two runs failed `render` on those timeouts). The passing run loaded Playwright through a scratch wrapper that raised the timeouts and started Chromium with `--disable-webgl`. That run measured every DOM control and text of the page, plus the patch's new no-WebGL message, but not the 3D canvas. The 3D first screen was captured separately by the scratch check (`first-390.png`: title, Guide, Connect, camera bar, lit tree, gift strip, "Hang an ornament", Find) |
+
+Not completed in this run:
+
+- `web/tests/e2e/site.mjs` and `web/tests/e2e/operator.mjs` ran, but both failed at their first fixed 20 s / 30 s wait for the panel while software WebGL rendered. That is a timeout on this machine, not an assertion failure. `check.mjs` covers the same Judging/Operator paths with longer waits.
+- Fork suites (`IMD_FORK=1`, need anvil and a mainnet RPC).
+- Real phones, real wallet extensions, screen readers, native 200% zoom, RTL.
+
+## Better Interface review (six domains) of the changed surfaces
+
+Scope: the jury rehearsal receipt (Judging, Operator), the 49/50 archive disclosure, the oracle request controls, the Owner checklist and the WebGL fallback message. The rest of the site is unchanged since the 12 December review below.
+
+| Domain | Coverage | Evidence |
+| --- | --- | --- |
+| Accessibility | Checked | Receipt is a labelled `<section aria-label="Jury rehearsal">`. The archive is a native `<details>`/`<summary>`, opened by keyboard in the browser check. The loading line is now `role="status"`. The oracle ID input is wrapped in its `<label>`. Links measured ≥ 44 px. **Not verified:** screen reader, forced colours |
+| Layout | Checked | No overflow at 320/390/1440 with Operator open. The receipt sits between the facts list and "Request judging" in reading order. Flex-wrap links. **Not verified:** 200% zoom, RTL |
+| Writing | Checked | Plain statements: "No gifts were awarded.", "Previous test 5754615d used a different format.", "Sales are closed: 7 of 11 … still open." Terms (reports, seats, agents) match the rest of Operator |
+| Typography | Checked | Sizes now come only from the existing scale. Probe: ≤ 3 sizes in repeated use per width. Tabular figures on 50/50. `text-wrap: pretty` on the receipt line |
+| Colors | Checked | Contrast computed from the declared tokens on `--surface-2 #0c2218`: `--text` 14.86:1, `--ok` 11.24:1, `--gold` 9.95:1, `--muted` 8.35:1, `--warn` 11.80:1. The probe's rendered contrast check passed on the entry page (64 boxes over the canvas not measured by the probe) |
+| UI | Checked | One surface (`--surface-2` with a 1px `--line` ring, no border as well), 12 px radius like the strip and tiles. No new motion |
+
+### Findings and fixes
+
+| Sev. | Location | Finding | Fix | Recheck |
+| --- | --- | --- | --- | --- |
+| MEDIUM | `web/src/styles.css:324-330` (patch's `.jury-*`) | The receipt used raw hex colours (`#347654`, `#113c2b`, `#0b241a`, `#b6e4c4`) outside the token system, and a gradient background whose contrast cannot be measured | Uses `--surface-2`, a `--line` ring and the new `--ok` token | Rendered in the 390/1440 screenshots; contrast computed above |
+| MEDIUM | `web/src/styles.css:325,327,330` | Font sizes 13 px, 32 px and 14 px were off the scale (13/15/17/20/28; 32 and 14 would be a 7th and 8th size) | `--fs-s` and `--fs-xxl` | Probe type-sizes passed |
+| LOW | `web/src/styles.css:325` | `letter-spacing: .03em` on the date label. DESIGN.md says no letter-spacing | Removed | Probe tracking passed |
+| MEDIUM | `web/src/styles.css:330` | Receipt links had `min-height: 42px`, below the 44 px used for every other control | 44 px | Measured ≥ 44 px at all widths |
+| LOW | `web/src/styles.css:14-15,104-105,132` | `.note.ok`, `.warn` and `.stale-note` repeated raw `#9be3bf`/`#ffd28a` | Named role tokens `--ok` and `--warn`, used in all of them | Same rendered colours |
+| LOW | `web/src/operator/OperatorPanel.tsx:344` | Archive "Loading…" line was not announced | `role="status"` | Source |
+| LOW | `web/src/operator/OperatorPanel.tsx:386` | Oracle request ID input let mobile keyboards autocorrect a UUID, unlike the Goal ID input | `spellCheck={false} autoCapitalize="off" autoComplete="off"` | Source |
+
+Remaining, not changed (pre-existing, outside this patch's surfaces): hover/pressed states and the fixture pill still use raw hex values (`styles.css` `.btn:hover`, `.kind.on`, `.fixture`). They are documented in DESIGN.md.
+
+## Live site and publication
+
+This job did not publish. Under this assignment's rules, the IMD plane pins the committed `dist/` to IPFS and names it `christmastree.identitymd.eth` (https://christmastree.imd.site/) after the job completes. No publish command was run here, so this job has no new CID to report. The previous version is `ipfs://bafybeienicanezrmniazsw5f34znkmuejtb45rg3mr7mo2ukzecvfmkgiu`. To check the live files after publication, compare each path's SHA-256 with `dist/release-inventory.json` (inventory SHA-256 `8cef2c4717b4817be4331e5a81425aef57a411c3b87e72918c09fd4889b94fc5`, source tree `9d3da9d0988f3de6ab5e5a93fc3c5644342a0587`). For example: `curl -s https://christmastree.imd.site/<path> | sha256sum`.
+
+**Completion:** complete for the stated scope, except that the repository's own e2e scripts and the WebGL-on probe could not finish on this machine's software GL. That limitation is disclosed above.
+
+# Validation, 12 December 2026
 
 Run on the build machine with Node 24.21, Foundry 1.9.0 (anvil) and Playwright headless Chromium (build 1248). The verifier checks paths and bytes only, and these results carry no independent authority.
 

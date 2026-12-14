@@ -1,3 +1,4 @@
+import { JuryRehearsal } from "../ui/JuryRehearsal";
 // Operator and owner review: ordered owner actions, the finalized snapshot export, judging evidence
 // (bundled rehearsal or imported files), signed-result verification, the operator service and the
 // same-name publication request. Everything renders wish and report text as plain text.
@@ -6,7 +7,7 @@ import { decodeFunctionData, type Address, type Hex, type PublicClient } from "v
 import type { Runtime } from "../config";
 import type { TreeState, TxRequest } from "../chain";
 import { formatEth, short, uuidToBytes16 } from "../lib";
-import { openGates } from "../release";
+import { closedReason } from "../release";
 import { ownerSteps, prepareReview, type Review, type Step } from "./actions";
 import {
   continuationRequest, download, fetchGoalEvidence, reviewQuote, fetchService, loadInventory, loadServiceUrl, readProjectHead, REHEARSAL_DIR, REHEARSAL_JOB, runFreeCheck,
@@ -14,6 +15,7 @@ import {
 } from "./adapter";
 import { attemptContext, buildGoal, projectionUrlOk, reviewAdmission, reviewGoalBody, reviewPublicGoal, TASK_KEYS, TEMPLATE_HASH, uuidWord, type AttemptContext } from "./goal";
 import { checkPanel, judgeFiles, parseProductionReport, parseRehearsalReport, type PanelCheck, type PanelFile, type ResultFile, type Submission } from "./reports";
+import { buildOracle, loadOracle, readOracle } from "./oracle";
 import { verifySettlement, type OracleBinding, type SettlementReview } from "./settlement";
 import { buildSnapshot, MAX_SNAPSHOT_FILE_BYTES, projectionHash, recheckCutoff, type SnapshotExport } from "./snapshot";
 import { classifyImport } from "./imports";
@@ -33,11 +35,12 @@ async function loadEvidence(base: string | null, result: { files: ResultFile[] }
   await Promise.all([...judgeFiles(result.files)].map(async ([task, f]) => {
     let text: string | null = null;
     try {
-      const res = await fetch(base ? `${base}/reports/${f.hash}` : f.url);
+      if (!/^[0-9a-f]{64}$/.test(f.hash)) throw new Error("Invalid file hash");
+      const res = await fetch(base ? `${base}/reports/${f.hash}` : `https://api.imd.fun/artifacts/${f.hash}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
       if (res.ok && bytes.length === f.bytes && (await sha256Text(bytes)) === f.hash) text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch { text = null; }
-    files.set(task, { text, url: f.url, hash: f.hash, submissionHash: f.submissionHash ?? null, bytes: f.bytes, duplicate: !!f.duplicate });
+    files.set(task, { text, url: `https://api.imd.fun/artifacts/${f.hash}`, hash: f.hash, submissionHash: f.submissionHash ?? null, bytes: f.bytes, duplicate: !!f.duplicate });
   }));
   return checkPanel(submissions.submissions, files, ids, base ? parseRehearsalReport : (t, k, i) => parseProductionReport(t, k, i, ctx));
 }
@@ -49,7 +52,10 @@ export function OperatorPanel(p: OperatorProps) {
   const [reviewNote, setReviewNote] = useState("");
   const [snap, setSnap] = useState<{ text: string; tone: string; file?: SnapshotExport }>({ text: "", tone: "" });
   const [progress, setProgress] = useState<[number, number] | null>(null);
-  const [panel, setPanel] = useState<{ label: string; check: PanelCheck | null; error: string | null; goalId?: string }>({ label: "", check: null, error: null });
+  const [panel, setPanel] = useState<{ label: string; check: PanelCheck | null; error: string | null; goalId?: string; context?: string }>({ label: "", check: null, error: null });
+  const [oracleId, setOracleId] = useState("");
+  const [oracleNote, setOracleNote] = useState("");
+  const [checking, setChecking] = useState(false);
   const [settle, setSettle] = useState<SettlementReview | null>(null);
   const [svcInput, setSvcInput] = useState(loadServiceUrl() ?? "");
   const [svc, setSvc] = useState<string | null>(loadServiceUrl());
@@ -80,14 +86,14 @@ export function OperatorPanel(p: OperatorProps) {
       .catch((e) => { if (live) setCtx({ ctx: null, error: `Attempt context unavailable: ${(e as Error).message.split("\n")[0]}` }); });
     return () => { live = false; };
   }, [client, rt, target, tree?.blockNumber]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { void showRehearsal(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [archive, setArchive] = useState<{ check: PanelCheck | null; error: string | null } | null>(null);
 
   async function showRehearsal() {
-    setPanel({ label: `Rehearsal job ${REHEARSAL_JOB}`, check: null, error: null });
+    setArchive({ check: null, error: null });
     try {
       const [result, subs] = await Promise.all([fetch(`${REHEARSAL_DIR}/result.json`).then((r) => r.json()), fetch(`${REHEARSAL_DIR}/submissions.json`).then((r) => r.json())]);
-      setPanel({ label: `Rehearsal job ${REHEARSAL_JOB}`, check: await loadEvidence(REHEARSAL_DIR, result, subs, REHEARSAL_IDS, null), error: null });
-    } catch (e) { setPanel({ label: `Rehearsal job ${REHEARSAL_JOB}`, check: null, error: `Bundled rehearsal evidence unavailable: ${(e as Error).message}` }); }
+      setArchive({ check: await loadEvidence(REHEARSAL_DIR, result, subs, REHEARSAL_IDS, null), error: null });
+    } catch (e) { setArchive({ check: null, error: `Bundled rehearsal evidence unavailable: ${(e as Error).message}` }); }
   }
 
   const byKind = (k: string) => imports.filter((i) => i.kind === k && !i.errors.length).map((i) => i.value).at(-1) as Record<string, unknown> | undefined;
@@ -116,12 +122,19 @@ export function OperatorPanel(p: OperatorProps) {
     bytes16: admission.ok && admission.jobId ? uuidToBytes16(admission.jobId) : null, admitted: admission.ok, admissionErrors: admission.errors,
   } : null;
 
+  const currentAttempt = tree?.attempts.find(a => a.id === Number(active));
+  const boundId = currentAttempt ? bytesToUuid(currentAttempt.goalId) : null;
+  const contextKey = ctx.ctx && ctx.ctx.attempt === String(target) && snapMatches ? canonicalJson(ctx.ctx) : "";
+  const matches = !!contextKey && panel.context === contextKey && !!panel.check?.complete && !!panel.goalId;
+  const expectedWinners = matches && boundId === panel.goalId ? panel.check!.winners : null;
+  const fresh = !!expectedWinners && settle?.supported && settle.attestation && tree && tree.blockTime <= settle.attestation.expiresAt;
+  useEffect(() => { setSettle(null); setReview(null); setOracleNote(""); }, [scope, boundId, contextKey, panel, imports, oracleId, svcData, publicGoal]);
   const cutoffSnapshot = snapFile ? { ok: snapFile.entries.length > 0, text: `Verified finalized snapshot: ${snapFile.entries.length} paid wishes at block ${snapFile.cutoffBlocks.lastBefore.number}, finalized through ${snapFile.finalized.number} (rechecked when you review)` } : null;
   const steps = tree ? ownerSteps(rt, tree, {
     cutoffSnapshot,
     release: rt.manifest.release, caller: address, now: tree.blockTime, bindWindow: 3600n, termsArgs, goal, feeApproved: admission.ok && admission.feeApproved,
-    panel: panel.goalId ? { complete: !!panel.check?.complete, goalId: panel.goalId, text: panel.check ? `${panel.check.valid} of 50 valid reports, ${panel.check.distinctAgents} distinct agents${panel.check.complete ? "" : `: ${panel.check.blocking[0]?.taskKey} ${panel.check.blocking[0]?.status}`}` : panel.error ?? "Not checked" } : null,
-    settlementSupported: !!settle?.supported, settlementArgs: settle?.supported && settle.attestation ? [settle.attestation, settle.signature] : null, claimable: p.claimable,
+    panel: panel.goalId ? { complete: matches && admission.ok && goalReview?.ok === true && admission.jobId === panel.goalId, goalId: panel.goalId, text: panel.check ? `${panel.check.valid} of 50 valid reports, ${panel.check.distinctAgents} distinct agents${panel.check.complete ? "" : `: ${panel.check.blocking[0]?.taskKey} ${panel.check.blocking[0]?.status}`}` : panel.error ?? "Not checked" } : null,
+    settlementSupported: !!fresh, settlementArgs: fresh && settle?.attestation ? [settle.attestation, settle.signature] : null, claimable: p.claimable,
   }) : [];
 
   async function onFiles(list: FileList | null) {
@@ -156,7 +169,7 @@ export function OperatorPanel(p: OperatorProps) {
     const rj = String((result as { jobId?: unknown }).jobId), sj = String((subs as { jobId?: unknown }).jobId);
     if (rj !== want || sj !== want) return err(`Result job ${rj} and submissions job ${sj} must both be the Goal ${want}${bound ? " bound on-chain" : ""}.`);
     if (bound && admission.jobId && admission.jobId !== bound) return err(`The launched Goal ${admission.jobId} is not the bound Goal ${bound}.`);
-    setPanel({ label: `Goal ${want}`, check: await loadEvidence(null, result, subs, s.entries.map((e) => e.id), ctx.ctx), error: null, goalId: want });
+    setPanel({ label: `Goal ${want}`, check: await loadEvidence(null, result, subs, s.entries.map((e) => e.id), ctx.ctx), error: null, context: contextKey, goalId: want });
   }
 
   async function fetchGoal() {
@@ -191,7 +204,31 @@ export function OperatorPanel(p: OperatorProps) {
     setSnap({ text: `Exported ${r.snapshot.entries.length} paid wishes at the last pre-cutoff block ${r.snapshot.cutoffBlocks.lastBefore.number} (${r.snapshot.cutoffBlocks.lastBefore.hash}), finalized through ${r.snapshot.finalized.number}. Recomputed wishesHash and snapshotHash match the contract. Canonical digest ${r.snapshot.digest}.`, tone: "ok", file: r.snapshot });
   }
 
-  async function doVerifySettlement() {
+  async function getOracleResult(prepare = false) {
+    setSettle(null); setReview(null); setChecking(true); setOracleNote("");
+    try {
+      if (tree?.settled) throw new Error("Settlement already confirmed. Winners can claim from Account.");
+      if (!snapFile || !expectedWinners || !boundId) throw new Error("Wait for the confirmed block to show the bound Goal in step 6, then verify all 50 reports against the finalized snapshot.");
+      const problem = await recheckCutoff(client, snapFile);
+      if (problem) throw new Error(problem);
+      if (prepare) {
+        const body = await buildOracle(client, rt, snapFile, boundId);
+        download("oracle-request.json", JSON.stringify(body, null, 2));
+        setOracleNote("Request downloaded. Reuse this file for the same quote. No payment has been made.");
+        return;
+      }
+      if (!oracleId.trim()) return await verifyImportedSettlement();
+      const id = oracleId.trim().toLowerCase();
+      const raw = await loadOracle(id);
+      const { transaction, binding } = readOracle(raw, id, rt, { fromBlock: BigInt(rt.manifest.deployBlock),
+        toBlock: BigInt(snapFile.cutoffBlocks.lastBefore.number), blockHash: snapFile.cutoffBlocks.lastBefore.hash });
+      const result = await verifySettlement(client, rt, transaction, { binding, expectedWinners, caller: address, expectedGoal: uuidToBytes16(boundId)! });
+      setSettle(result);
+    } catch (e) { setOracleNote((e as Error).message); }
+    finally { setChecking(false); }
+  }
+
+  async function verifyImportedSettlement() {
     const s = (byKind("service-settlement") as { transaction: { to: string; data: Hex } } | undefined) ?? (svcData.settlement?.ok ? svcData.settlement.value as { transaction: { to: string; data: Hex } } : undefined);
     if (!s) { setSettle({ checks: [{ id: "input", label: "A signed result is available", ok: false, detail: "Import the operator's /v1/settlement file or fetch it from the operator service." }], supported: false, attestation: null, signature: null, winners: [], block: null }); return; }
     const o = lastRecord("oracle") as { status?: string; oracleRequestId?: string | null; jobId?: string | null } | undefined;
@@ -199,7 +236,7 @@ export function OperatorPanel(p: OperatorProps) {
     const binding: OracleBinding | null = o?.status === "admitted" && o.oracleRequestId && uuid.test(o.oracleRequestId) && o.jobId && uuid.test(o.jobId) && snapFile && snapMatches
       ? { requestId: uuidWord(o.oracleRequestId), panelJobId: uuidWord(o.jobId), fromBlock: BigInt(rt.manifest.deployBlock), toBlock: BigInt(snapFile.cutoffBlocks.lastBefore.number), blockHash: snapFile.cutoffBlocks.lastBefore.hash }
       : null;
-    const r = await verifySettlement(client, rt, s.transaction, { expectedWinners: panel.label === "Imported Goal" && panel.check?.complete ? panel.check.winners : null, binding, caller: address });
+    const r = await verifySettlement(client, rt, s.transaction, { expectedWinners, binding, caller: address, expectedGoal: boundId ? uuidToBytes16(boundId)! : undefined });
     // The service's listed Rank records must name exactly the winners the signed calldata carries.
     const listed = (s as { winners?: { id: number }[] }).winners;
     if (Array.isArray(listed) && r.attestation) {
@@ -213,7 +250,7 @@ export function OperatorPanel(p: OperatorProps) {
   async function doReview(s: Step) {
     setReviewNote("");
     if (!address) { setReviewNote("Connect the wallet that will send this."); return; }
-    if (s.key === "start") {
+    if (s.key === "start" || s.key === "bind" || s.key === "settle") {
       // startAttempt consumes the bind window: recheck the cutoff pair against the current finalized view first.
       if (!snapFile) { setReview(null); setReviewNote("Waiting for a verified finalized post-cutoff snapshot."); return; }
       const problem = await recheckCutoff(client, snapFile);
@@ -239,7 +276,7 @@ export function OperatorPanel(p: OperatorProps) {
   return (
     <section aria-labelledby="ops-h" className="ops">
       <h2 className="sr-only" id="ops-h">Operator review</h2>
-      <p className="note warn" data-testid="ops-gates">Sales stay closed: {openGates(rt.manifest.release).length} release gates are open and the owner has not opened sales. Nothing here sends without your wallet's signature.</p>
+      <p className="note warn" data-testid="ops-gates">{closedReason(tree, rt.manifest.release) ?? "Sales are open."} Nothing here sends without your wallet's signature.</p>
 
       <details className="advanced" open>
         <summary>Owner actions, in order</summary>
@@ -254,7 +291,7 @@ export function OperatorPanel(p: OperatorProps) {
           </li>)}
         </ol>}
         {reviewNote && <p className="note warn" role="status" data-testid="review-note">{reviewNote}</p>}
-        {review && <div className="card" role="region" aria-label="Transaction review" data-testid="tx-review">
+        {review && steps.some(s => s.n === review.step && s.state === "ready") && <div className="card" role="region" aria-label="Transaction review" data-testid="tx-review">
           <h3>Review {review.functionName}</h3>
           <dl className="facts">
             <dt>Simulated at block</dt><dd className="num">{review.block.toString()}</dd>
@@ -292,19 +329,27 @@ export function OperatorPanel(p: OperatorProps) {
         <label>Launched Goal ID<input value={goalIdInput} onChange={(e) => setGoalIdInput(e.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellCheck={false} autoCapitalize="off" data-testid="goal-id" /></label>
         <div className="row-between"><button className="btn" onClick={() => void fetchGoal()} data-testid="goal-fetch">Fetch IMD records</button><button className="btn btn-primary" onClick={() => void verifyImportedPanel()} data-testid="goal-check">Check 50 reports</button></div>
         {publicGoal && <p className={`note ${pubAdmission?.ok && !publicGoal.errors.length ? "ok" : "warn"}`} role="status" data-testid="goal-public">{pubAdmission?.ok ? `Goal ${publicGoal.id}: fixed 50-item judging Goal paid by the owner.` : `Not usable: ${pubAdmission?.errors[0] ?? "unavailable"}`}{publicGoal.errors.length ? ` Unavailable: ${publicGoal.errors[0]}` : ""}</p>}
-        {panel.goalId && panel.check && !panel.check.complete && <p className="note err" role="alert" data-testid="recovery">Do not start or bind this Goal. Recovery: keep the raw files, build a new Goal body (new requestKey) and launch a new Goal for the same attempt. Nothing on-chain has changed.</p>}
+        {panel.goalId && panel.check && !panel.check.complete && !boundId && <p className="note err" role="alert" data-testid="recovery">Do not start or bind this Goal. Recovery: keep the raw files, build a new Goal body (new requestKey) and launch a new Goal for the same attempt. Nothing on-chain has changed.</p>}
       </details>
 
       <details className="advanced">
         <summary>Judging evidence</summary>
+        <JuryRehearsal />
+        <details onToggle={e => { if (e.currentTarget.open && !archive) void showRehearsal(); }}>
+          <summary>Earlier test · 49/50 · Archive</summary>
+          <p>Previous test {REHEARSAL_JOB.slice(0,8)} used a different format.</p>
+          {archive?.error ? <p className="note warn">{archive.error}</p> : archive?.check ?
+            <div data-testid="archive-check">{archive.check.valid} of 50 valid reports.
+              {archive.check.blocking.map(r => <p key={r.item}>Blocked · {r.taskKey} · {r.problem}</p>)}
+            </div> : <p role="status">Loading archived reports…</p>}
+        </details>
         <p className="hint">Agent IDs come from IMD submission records. A report counts only when the whole file is the report object with integer scores (sincerity 0–40, originality 0–30, impact 0–30) for every snapshot ID. Wins need 50 valid reports from 50 distinct agents.</p>
-        <div className="row-between"><button className="btn" onClick={() => void showRehearsal()}>Rehearsal evidence</button><button className="btn" onClick={() => void verifyImportedPanel()}>Check imported Goal</button></div>
+        <div className="row-between"><button className="btn" onClick={() => void verifyImportedPanel()}>Check imported Goal</button></div>
         {panel.error && <p className="note err" role="alert">{panel.error}</p>}
         {c && <div data-testid="panel-check">
-          <p className={`note ${c.complete ? "ok" : "err"}`} role="status">{panel.label}: {c.valid} of 50 valid reports, {c.distinctAgents} distinct agents. {c.complete ? `Winners [${c.winners!.join(", ")}].` : `Blocked: ${c.blocking.length} items need a corrected, accepted resubmission.`}</p>
-          {panel.label.startsWith("Rehearsal") && <p className="hint">Rehearsal only: 12 synthetic wishes. It cannot clear a production gate.</p>}
+          <p className={`note ${c.complete ? "ok" : "err"}`} role="status">{panel.label}: {c.valid} of 50 valid reports, {c.distinctAgents} distinct agents, {c.distinctSeats} distinct seats. {c.complete ? `Winners [${c.winners!.join(", ")}].` : `Blocked: ${c.blocking.length} items need a corrected, accepted resubmission.`}</p>
           <ul className="list blocking">{c.blocking.map((r) => <li key={r.item} data-testid="blocking-row"><strong>{r.taskKey}</strong> <span className="err">{r.status}</span>: {r.problem} <span className="hint">Retry status: {r.attempts}. Agent {r.agentId ?? "unknown"}.</span> {r.url && <a href={r.url} target="_blank" rel="noreferrer">raw file</a>}</li>)}</ul>
-          <details><summary>All 50 seats</summary><ul className="list small">{c.rows.map((r) => <li key={r.item}>{r.taskKey}: agent {r.agentId ?? "none"}, {r.status}{r.fileHash && <> · <a href={r.url ?? "#"} target="_blank" rel="noreferrer" className="mono">{r.fileHash.slice(0, 12)}</a></>}</li>)}</ul></details>
+          <details><summary>All 50 seats</summary><ul className="list small">{c.rows.map((r) => <li key={r.item}>{r.taskKey}: agent {r.agentId ?? "none"}, seat {r.tokenId ?? "none"}, {r.status}{r.fileHash && <> · <a href={r.url ?? "#"} target="_blank" rel="noreferrer" className="mono">{r.fileHash.slice(0, 12)}</a></>}</li>)}</ul></details>
         </div>}
       </details>
 
@@ -336,9 +381,13 @@ export function OperatorPanel(p: OperatorProps) {
       <details className="advanced">
         <summary>Signed result and settlement</summary>
         <p className="hint">Settlement is offered only when every binding below passes against the deployed verifier. A mock signer or transport never clears this.</p>
-        <button className="btn wide" onClick={() => void doVerifySettlement()} data-testid="verify-settlement">Verify signed result</button>
+        <button className="btn wide" disabled={checking || !expectedWinners} onClick={() => void getOracleResult(true)}>Download oracle request</button>
+        <p className="hint">After IMD signs the result, enter its oracle request ID. Leave this empty only if you imported both operator files.</p>
+        <label>Oracle request ID<input value={oracleId} disabled={checking} onChange={e => setOracleId(e.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellCheck={false} autoCapitalize="off" autoComplete="off" /></label>
+        {oracleNote && <p className="note" role="status">{oracleNote}</p>}
+        <button className="btn wide" disabled={checking} onClick={() => void getOracleResult()} data-testid="verify-settlement">Verify signed result</button>
         {settle && <ul className="pre" data-testid="settlement-checks">{settle.checks.map((x) => <li key={x.id} className={x.ok ? "ok" : "warn"}>{x.ok ? "✓" : "✗"} {x.label} <span className="hint mono wrap">{x.detail}</span></li>)}</ul>}
-        {settle && <p className={`note ${settle.supported ? "ok" : "err"}`} role="status">{settle.supported ? "Supported: review step 6 above." : "Settlement unavailable: blocking checks above."}</p>}
+        {settle && <p className={`note ${settle.supported ? "ok" : "err"}`} role="status">{fresh ? "Verified. Review step 7 above." : "Settlement unavailable: blocking checks above."}</p>}
       </details>
 
       <details className="advanced">

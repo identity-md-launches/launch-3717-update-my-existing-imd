@@ -5,16 +5,16 @@ import { MAX_REPORT_BYTES, REPORT_SCHEMA, type AttemptContext } from "./goal";
 import { decodePackedScores, rankTotals, validateKind } from "./validate";
 
 export const PANEL = 50;
-export type ReportStatus = "valid" | "malformed" | "invalid" | "missing" | "duplicate-agent" | "unaccepted";
+export type ReportStatus = "valid" | "malformed" | "invalid" | "missing" | "duplicate-agent" | "duplicate-seat" | "unaccepted";
 export interface Artifact { name?: string; path?: string; hash: string; bytes: number }
-export interface Submission { hash: string; nodeKey: string; attempt: number; outcome: string; accepted: boolean; seat?: { agentId?: string } | null; createdAt?: string; artifacts?: Artifact[] | null }
+export interface Submission { hash: string; nodeKey: string; attempt: number; outcome: string; accepted: boolean; seat?: { agentId?: string; tokenId?: string } | null; createdAt?: string; artifacts?: Artifact[] | null }
 export interface ResultFile { path: string; hash: string; bytes: number; url: string; submissionHash?: string | null; name?: string }
 export interface ReportRow {
-  item: number; taskKey: string; agentId: string | null; submissionHash: string | null; attempts: string;
+  item: number; taskKey: string; tokenId: string | null; agentId: string | null; submissionHash: string | null; attempts: string;
   status: ReportStatus; problem: string | null; url: string | null; fileHash: string | null; totals: Map<number, number> | null;
 }
 export interface PanelFile { text: string | null; url: string; hash: string; submissionHash: string | null; bytes?: number; duplicate?: boolean }
-export interface PanelCheck { rows: ReportRow[]; valid: number; distinctAgents: number; complete: boolean; blocking: ReportRow[]; winners: number[] | null; ranking: { id: number; total: number }[] | null }
+export interface PanelCheck { rows: ReportRow[]; valid: number; distinctAgents: number; distinctSeats: number; complete: boolean; blocking: ReportRow[]; winners: number[] | null; ranking: { id: number; total: number }[] | null }
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -72,6 +72,7 @@ export function checkPanel(
   parse: (text: string, taskKey: string, ids: number[]) => ReturnType<typeof parseRehearsalReport> = parseRehearsalReport,
 ): PanelCheck {
   const rows: ReportRow[] = [];
+  const seats = new Set<string>();
   const seenAgents = new Map<string, number>();
   for (let item = 1; item <= PANEL; item++) {
     const nodeKey = `item_${String(item).padStart(4, "0")}`, taskKey = `judge-${pad(item)}`;
@@ -79,12 +80,15 @@ export function checkPanel(
     const accepted = subs.filter((s) => s.accepted && s.outcome === "completed");
     const attempts = subs.length === 0 ? "no submission" : subs.map((s) => `attempt ${s.attempt}: ${s.accepted ? "accepted" : s.outcome}`).join("; ");
     const f = files.get(taskKey) ?? null;
-    const base = { item, taskKey, attempts, url: f?.url ?? null, fileHash: f?.hash ?? null, totals: null };
+    const base = { tokenId: null, item, taskKey, attempts, url: f?.url ?? null, fileHash: f?.hash ?? null, totals: null };
     if (accepted.length !== 1) { rows.push({ ...base, agentId: null, submissionHash: null, status: subs.length ? "unaccepted" : "missing", problem: accepted.length > 1 ? "More than one accepted submission for this item." : subs.length ? "No accepted submission; retry pending." : "No submission for this item." }); continue; }
     const sub = accepted[0], agentId = sub.seat?.agentId ?? null;
-    const row: ReportRow = { ...base, agentId, submissionHash: sub.hash, status: "valid", problem: null };
-    if (!agentId) { row.status = "invalid"; row.problem = "Submission has no agent seat."; rows.push(row); continue; }
+    const row: ReportRow = { ...base, agentId, tokenId: sub.seat?.tokenId ?? null, submissionHash: sub.hash, status: "valid", problem: null };
+    if (!agentId || typeof agentId !== "string" || !/^[1-9][0-9]*$/.test(agentId)) { row.status = "invalid"; row.problem = "Submission has no agent seat."; rows.push(row); continue; }
     if (seenAgents.has(agentId)) { row.status = "duplicate-agent"; row.problem = `Agent ${agentId} also judged item ${seenAgents.get(agentId)}.`; rows.push(row); continue; }
+    if (typeof row.tokenId !== "string" || !/^[1-9][0-9]*$/.test(row.tokenId)) { row.status = "invalid"; row.problem = "Missing or invalid seat token ID."; rows.push(row); continue; }
+    if (seats.has(row.tokenId)) { row.status = "duplicate-seat"; row.problem = "This seat already submitted a report."; rows.push(row); continue; }
+    seats.add(row.tokenId);
     seenAgents.set(agentId, item);
     if (!f || f.text == null) { row.status = "missing"; row.problem = "Report file missing from the evidence."; rows.push(row); continue; }
     // The report counts only as the result artifact of this accepted submission (matchSubmission() of
@@ -101,21 +105,21 @@ export function checkPanel(
   }
   const valid = rows.filter((r) => r.status === "valid").length;
   const distinctAgents = new Set(rows.map((r) => r.agentId).filter(Boolean)).size;
-  const complete = valid === PANEL && distinctAgents === PANEL && ids.length > 0;
+  const complete = valid === PANEL && distinctAgents === PANEL && seats.size === PANEL && ids.length > 0 && ids.every((id, i) => id === i + 1);
   let winners: number[] | null = null, ranking: PanelCheck["ranking"] = null;
   if (complete) {
     const sum = new Map(ids.map((id) => [id, 0]));
     for (const r of rows) for (const [id, t] of r.totals!) sum.set(id, sum.get(id)! + t);
     ({ winners, ranking } = rankTotals(sum));
   }
-  return { rows, valid, distinctAgents, complete, blocking: rows.filter((r) => r.status !== "valid"), winners, ranking };
+  return { rows, valid, distinctAgents, distinctSeats: seats.size, complete, blocking: rows.filter((r) => r.status !== "valid"), winners, ranking };
 }
 
-/** Map the IMD result file list to judge task files (result.md per judge directory). A path listed twice is marked duplicate. */
+/** Map the IMD result file list to judge task files (result.md or result.json per judge directory). A path listed twice is marked duplicate. */
 export function judgeFiles(files: ResultFile[]): Map<string, ResultFile & { duplicate?: boolean }> {
   const out = new Map<string, ResultFile & { duplicate?: boolean }>();
   for (const f of files) {
-    const m = /^artifacts\/goal\/items\/(judge-\d{2})\/result\.md$/.exec(f.path);
+    const m = /^artifacts\/goal\/items\/(judge-\d{2})\/result\.(?:md|json)$/.exec(f.path);
     if (!m) continue;
     const prev = out.get(m[1]);
     out.set(m[1], prev ? { ...prev, duplicate: true } : f);

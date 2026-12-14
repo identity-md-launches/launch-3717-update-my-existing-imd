@@ -4,9 +4,20 @@ A shared 3D fir on Ethereum. Each ornament carries one paid wish, and up to ten 
 
 Site: <https://christmastree.imd.site/>. Contract: [`0xfe324945bf6dd21f293cfadeabf2515a76874055`](https://etherscan.io/address/0xfe324945bf6dd21f293cfadeabf2515a76874055) (ImdChristmasTreeV3, chain 1).
 
-**Sales are closed, and the payout flow is not ready.** Open blockers: the oracle signer is not committed, there is no signed terminal failure, and real judges have not yet produced JSON reports. See [docs/owner/OWNER.md](docs/owner/OWNER.md). Nothing in this repository opens sales.
+**Sales are closed, and the payout flow is not ready.** 4 of 11 readiness checks are verified. Open blockers include the oracle signer commitment, a signed terminal failure, judge/panel separation and the owner's on-chain judging terms. See [docs/owner/OWNER.md](docs/owner/OWNER.md). Nothing in this repository opens sales.
 
-## This revision (2026-12-12)
+## This revision (2026-12-14)
+
+The tested upgrade patch `https://the-imd-daily.duckdns.org/tree-v3/upgrade.patch` was applied to revision `cd37e421c8bd88bd2a695118061b4a19e19ed409`. Before `git apply --check` and `git apply`, its SHA-256 was checked: `36f0fa30c213714cb4bee823b51e12234f3b878e4f0947af12bcdb9e1528ceba`, a match.
+
+- **Jury rehearsal, 14 Dec 2026.** Judging and Operator › Judging evidence show a receipt: IMD Goal `1c355ace-f742-4377-9377-09eb85d58b8a`, 50/50 valid reports from 50 agents in 50 distinct seats, on 12 sample wishes. It is a test only and awarded no gifts. The proof file is `dist/evidence/rehearsal-1c355ace.json`.
+- **The 49/50 test is archived separately.** Rehearsal 5754615d (judge-28 malformed) now sits in its own collapsed disclosure, "Earlier test · 49/50 · Archive", and loads only when opened.
+- **Stricter report check.** Every report needs a distinct seat token ID as well as a distinct agent, and `result.json` files are read too.
+- **Oracle results by request ID.** Operator can download an `oracle.request` body and read a signed IMD answer by its request ID. A signature is offered for settlement only after every on-chain binding check passes.
+- **Still closed.** `ready: false` and `salesAuthorized: false`. Contract, owner, prices, payout rules and the 3D scene are unchanged, and pending checks show in Judging and Operator. No chain action was taken.
+- Design fixes on the new receipt (tokens, type scale, 44 px links) are listed in [VALIDATION.md](VALIDATION.md).
+
+## Revision of 2026-12-12
 
 This revision integrates launch-3725 at `a7a9af52113f269ebe0ca4d024f423c9a6bc867a` (site, operator panel, `service/`, `judging/`, evidence) into this project, then fixes the open findings of Goal 39e39bbe:
 
@@ -42,7 +53,28 @@ npm run preview    # serve the build at http://localhost:4173
 npm test
 ```
 
-Commit `dist/` with every source change.
+Commit `dist/` with every source change. `npm run build` runs `tsc -b` (the typecheck) first, so a type error fails the build.
+
+To preview the committed export without Vite, serve the repository-root `dist/` from any static server, for example `python3 -m http.server 4190 --directory dist`. All asset URLs are relative (`base: "./"`), so it also works under a gateway subpath.
+
+### Results of this revision (2026-12-14, Node 24.21.0)
+
+| Command | Result |
+| --- | --- |
+| `npm ci` (web) | 122 packages from the lockfile |
+| `npm test` (web) | 93 passed, 8 skipped (fork suites, opt-in) |
+| `npx tsc -b` (web) | Clean |
+| `npm run build` (web) | Passed: 79-file release inventory, copied to `dist/` |
+| `node --test judging/… operator/check-goal.test.mjs` | 34 passed |
+| `npm test` (service) | 20 passed |
+| Scratch Playwright check, 390/1440/320 | 36/36 passed (receipt, archive by keyboard, closed sales, no overflow, no errors) |
+| `taste.mjs` design probe | 16/16 passed, measured with WebGL off because software GL here was too slow (see VALIDATION.md) |
+
+`web/tests/e2e/*.mjs` timed out on this machine's software WebGL before their first assertion. Details and limitations are in [VALIDATION.md](VALIDATION.md).
+
+### Publishing and checking the live files
+
+The IMD plane publishes the committed `dist/` to IPFS under `christmastree.identitymd.eth` (https://christmastree.imd.site/). To check the live files, fetch each path listed in `dist/release-inventory.json` and compare its SHA-256: `curl -s https://christmastree.imd.site/<path> | sha256sum`.
 
 ## Tests
 

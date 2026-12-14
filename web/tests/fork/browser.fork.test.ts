@@ -1,7 +1,7 @@
 // The site's own browser controls, driven in headless Chromium, against a LOCAL anvil fork of Ethereum mainnet
 // running the deployed contract: open sales, purchases with a referral and repeat buyers, a pending receipt,
-// the finalized snapshot export, startAttempt, Goal review and bind, judging evidence import (malformed report,
-// then a corrected accepted resubmission), signed-result verification (wrong signature, wrong request binding),
+// the finalized snapshot export, Goal review and evidence import (malformed report,
+// then a corrected accepted resubmission), startAttempt, bind, signed-result verification (wrong signature, wrong request binding),
 // settlement once, duplicate settlement, a wallet with several wins claiming once, and a refused double claim.
 // Opt-in: build first, then
 //   IMD_FORK=1 IMD_MAINNET_RPC=<mainnet rpc> npx vitest run tests/fork/browser.fork.test.ts
@@ -27,7 +27,7 @@ import { projectionHash, type SnapshotExport } from "../../src/operator/snapshot
 import { sha256Text } from "../../src/operator/validate";
 
 const RUN = process.env.IMD_FORK === "1";
-const PORT = 8551, RPC = `http://127.0.0.1:${PORT}`, SITE = "http://127.0.0.1:4181/";
+const PORT = 18563, RPC = `http://127.0.0.1:${PORT}`, SITE = "http://127.0.0.1:14183/";
 const abi = abiJson as Abi;
 const ADDRESS = manifest.contracts[0].address as Address;
 const OWNER = manifest.expectedOwner as Address;
@@ -40,7 +40,7 @@ const rt = { manifest: { ...(manifest as object) }, chain, address: ADDRESS, abi
 const GOAL_ID = "0123abcd-0000-4000-8000-00000000000f", ORACLE_REQ = "0123abcd-0000-4000-8000-0000000000aa", PANEL_JOB = "0123abcd-0000-4000-8000-0000000000bb";
 const REQUEST_KEY = "11111111-2222-4333-8444-555555555555";
 const log: Record<string, unknown> = { simulated: true, contract: ADDRESS, chainId: 1, checks: [] as unknown[] };
-const record = (name: string, detail: unknown = null) => { (log.checks as unknown[]).push({ name, ok: true, detail }); };
+const record = (name: string, detail: unknown = null) => { console.log(name); (log.checks as unknown[]).push({ name, ok: true, detail }); };
 
 let anvil: ChildProcess, preview: ChildProcess, browser: Browser, page: Page, client: PublicClient;
 const test = createTestClient({ chain, mode: "anvil", transport: http(RPC, { timeout: 180_000 }) });
@@ -66,7 +66,7 @@ const forkWallet = (rpc: string, account: string) => `(() => {
   window.addEventListener("eip6963:requestProvider", announce); announce();
 })()`;
 
-const as = async (a: Address) => { await page.evaluate((x) => (window as unknown as { __switch: (a: string) => void }).__switch(x), a); await wait(1500); };
+const as = async (a: Address) => { console.log("switch",a); await page.evaluate((x) => (window as unknown as { __switch: (a: string) => void }).__switch(x), a); await wait(1500); };
 const tab = async (name: string) => { await page.getByRole("button", { name, exact: true }).first().click(); };
 const section = async (name: string) => { const s = page.getByText(name, { exact: true }); const d = s.locator(".."); if (!(await d.evaluate((el) => (el as HTMLDetailsElement).open))) await s.click(); };
 const txDone = async () => {
@@ -84,7 +84,7 @@ async function importFiles(list: Record<string, unknown>) {
   return (await page.locator("[data-testid=imports]").innerText()).replace(/\s+/g, " ");
 }
 async function ownerSend(key: string) {
-  await tab("Operator"); await section("Owner actions, in order");
+  console.log("checking",key); await tab("Operator"); await section("Owner actions, in order");
   await page.waitForSelector(`[data-testid=review-${key}]:enabled`, { timeout: 90_000 });
   await page.click(`[data-testid=review-${key}]`);
   await page.waitForSelector("[data-testid=tx-review]", { timeout: 60_000 });
@@ -101,16 +101,18 @@ async function buy(who: typeof alice, slot: number, wish: string, ref: Address |
   await page.fill("[data-testid=slot-input]", String(slot));
   await page.fill("[data-testid=ref-input]", ref);
   await page.waitForSelector("[data-testid=buy]:enabled", { timeout: 60_000 });
-  await page.click("[data-testid=buy]");
+  console.log("buy", slot); await page.click("[data-testid=buy]");
   // the site re-checks the referral split; if it changed it asks again
   await wait(1500);
-  if (await page.locator("[data-testid=buy]:enabled").count() && !(await page.locator(".card.tx").count())) await page.click("[data-testid=buy]");
+  if (await page.getByText(/Check the summary and press Buy again/).count()) await page.click("[data-testid=buy]");
+  await page.waitForFunction((n) => document.querySelector(".card.tx")?.textContent?.includes("for slot " + n), slot, {timeout: 15000});
 }
 
 describe.skipIf(!RUN)("browser controls on a mainnet fork (SIMULATED)", () => {
   beforeAll(async () => {
     anvil = spawn("anvil", ["--fork-url", process.env.IMD_MAINNET_RPC!, "--port", String(PORT), "--chain-id", "1", "--silent"], { stdio: "ignore" });
-    preview = spawn("npx", ["vite", "preview", "--port", "4181", "--strictPort", "--host", "127.0.0.1"], { stdio: "ignore" });
+    // A loopback-only static server serves the tested build. Requires Python 3.
+    preview = spawn("python3", ["-m","http.server", "14183", "--bind", "127.0.0.1", "--directory", "dist"],{stdio:"ignore"});
     client = createPublicClient({ chain, transport: http(RPC) }) as PublicClient;
     for (let i = 0; i < 180; i++) { try { await client.getBlockNumber({ cacheTime: 0 }); break; } catch { await wait(500); } }
     const fb = await client.getBlock();
@@ -130,7 +132,7 @@ describe.skipIf(!RUN)("browser controls on a mainnet fork (SIMULATED)", () => {
     const proxyUrl = process.env.HTTPS_PROXY ?? process.env.https_proxy;
     const proxy = proxyUrl ? (({ protocol, host, username, password }) => ({ server: `${protocol}//${host}`, bypass: "127.0.0.1,localhost", ...(username ? { username: decodeURIComponent(username), password: decodeURIComponent(password) } : {}) }))(new URL(proxyUrl)) : undefined;
     browser = await chromium.launch({ proxy, args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    const ctx = await browser.newContext({ reducedMotion: "reduce", deviceScaleFactor: 0.4, viewport: { width: 1200, height: 860 }, acceptDownloads: true });
     page = await ctx.newPage();
     const errors: string[] = []; page.on("pageerror", (e) => errors.push(String(e))); log.pageErrors = errors;
     await page.addInitScript(forkWallet(RPC, OWNER));
@@ -169,11 +171,11 @@ describe.skipIf(!RUN)("browser controls on a mainnet fork (SIMULATED)", () => {
     const open = await ownerSend("open");
     expect(await client.readContract({ address: ADDRESS, abi, functionName: "salesOpened" })).toBe(true);
     record("openSales via review and wallet", open.tx.slice(0, 160));
-    await mine(3); await wait(15_000); // the site reads state two confirmations behind the head
+    await mine(3); await wait(25_000); // the site reads state two confirmations behind the head
 
     // 2. purchases in the Hang panel: referral, repeat buyer; an empty wish cannot be sent
-    await buy(alice, 10, "Peace for all"); await txDone();
-    await buy(bob, 20, "Warm homes", alice.address); await txDone();
+    await buy(alice, 10, "Peace for all"); await txDone(); await mine(4); await wait(25000);
+    await buy(bob, 20, "Warm homes", alice.address); await txDone(); await mine(4);
     await buy(alice, 40, "Second wish from the same wallet"); await txDone();
     await as(bob.address); await tab("Hang"); await page.locator("textarea").fill("");
     if (!(await page.locator("[data-testid=slot-input]").isVisible())) await page.getByText("Advanced: slot number and referrer").click();
@@ -217,30 +219,23 @@ describe.skipIf(!RUN)("browser controls on a mainnet fork (SIMULATED)", () => {
     expect(reimport).toMatch(/snapshot\.json snapshot-export/);
     record("own export re-imported and verified against the fork");
 
-    // 4. startAttempt, gated on the verified snapshot and rechecked at review
-    const start = await ownerSend("start");
-    record("startAttempt via review and wallet", start.tx.slice(0, 160));
-    await mine(2);
-    t = await readTree(client, rt);
+    expect(await page.locator("[data-testid=review-start]").isDisabled()).toBe(true);
+    const nextAttempt = t.attemptCount + 1n;
     const snapshotHash = await client.readContract({ address: ADDRESS, abi, functionName: "snapshotHash" }) as Hex;
-    const ctx = attemptContext(1, ADDRESS, t.activeAttempt, snapshotHash, t.rulesHash);
+    const ctx = attemptContext(1, ADDRESS, nextAttempt, snapshotHash, t.rulesHash);
 
-    // 5. the fixed Goal body and an unpaid record (refused), then the paid admitted record, then bind
+    // 4. the fixed Goal body and an unpaid record (refused), then the paid admitted record
     const ph = projectionHash(snap, ctx);
     const body = { requestKey: REQUEST_KEY, action: "goal.start", input: buildGoal(`https://judging.test.invalid/v1/projections/${ph.slice(2)}.json`, ph) };
     const bindTx = { status: "proposal, not sent", chainId: 1, from: OWNER, to: ADDRESS, value: "0x0", functionName: "bindGoal", data: encodeFunctionData({ abi, functionName: "bindGoal", args: [`0x${GOAL_ID.replaceAll("-", "")}`] }) };
-    const rec = { id: "99999999-2222-4333-8444-555555555555", step: "goal", status: "admitted", attempt: String(t.activeAttempt), requestKey: REQUEST_KEY, jobId: GOAL_ID, payer: OWNER, ownerTransaction: bindTx };
+    const rec = { id: "99999999-2222-4333-8444-555555555555", step: "goal", status: "admitted", attempt: String(nextAttempt), requestKey: REQUEST_KEY, jobId: GOAL_ID, payer: OWNER, ownerTransaction: bindTx };
     await importFiles({ "goal-body.json": body, "unpaid.json": { ...rec, payment: { status: "failed", paid: false, transactionHash: null } }, "bad-attempt.json": { ...rec, attempt: "pending" } });
     expect(await page.locator("[data-testid=goal-admission]").innerText()).toMatch(/Not bindable/);
     expect(await page.locator("[data-testid=review-bind]").isDisabled()).toBe(true);
     record("unpaid admitted record and malformed attempt refused; bind blocked");
     await importFiles({ "paid.json": { ...rec, payment: { status: "confirmed", paid: true, transactionHash: `0x${"cd".repeat(32)}` } } });
     expect(await page.locator("[data-testid=goal-admission]").innerText()).toMatch(/admitted for this request/);
-    const bind = await ownerSend("bind");
-    record("bindGoal via review and wallet", bind.tx.slice(0, 160));
-    await mine(3);
-
-    // 6. judging evidence: 50 accepted submissions; judge-07 first returns fenced JSON in prose, then a corrected retry
+    // 5. judging evidence: 50 accepted submissions; judge-07 first returns fenced JSON in prose, then a corrected retry
     const fields = { chain: 1n, contract: ADDRESS, round: 1n, attempt: BigInt(ctx.attempt), snapshot: ctx.snapshot, rules: ctx.rules, wishes: 4n };
     const per: Record<number, [number, number, number]> = { 1: [10, 0, 0], 2: [40, 0, 0], 3: [5, 0, 0], 4: [30, 0, 0] };
     const reports = new Map<string, string>();
@@ -265,7 +260,7 @@ describe.skipIf(!RUN)("browser controls on a mainnet fork (SIMULATED)", () => {
     await section("Judging evidence");
     await page.getByRole("button", { name: "Check imported Goal" }).click();
     await page.waitForSelector("[data-testid=panel-check]", { timeout: 60_000 });
-    await page.waitForFunction(() => /Imported Goal/.test(document.querySelector("[data-testid=panel-check]")?.textContent ?? ""), null, { timeout: 60_000 });
+    await page.waitForFunction(() => /49 of 50 valid/.test(document.querySelector("[data-testid=panel-check]")?.textContent ?? ""), null, { timeout: 60_000 });
     const blocked = (await page.locator("[data-testid=panel-check]").innerText()).replace(/\s+/g, " ");
     expect(blocked).toMatch(/49 of 50 valid/); expect(blocked).toMatch(/judge-07 malformed/);
     record("malformed report blocks with retry status", blocked.slice(0, 200));
@@ -276,6 +271,16 @@ describe.skipIf(!RUN)("browser controls on a mainnet fork (SIMULATED)", () => {
     const okPanel = (await page.locator("[data-testid=panel-check]").innerText()).replace(/\s+/g, " ");
     expect(okPanel).toMatch(/Winners \[2, 4, 1, 3\]/);
     record("corrected accepted resubmission: 50 valid, sum ranking, N=4 < 10 all win", okPanel.slice(0, 160));
+
+    // 6. Only after every accepted report passed validation.
+    const start = await ownerSend("start");
+    record("startAttempt via review and wallet", start.tx.slice(0, 160));
+    await mine(2);
+    t = await readTree(client, rt);
+    const bind = await ownerSend("bind");
+    record("bindGoal via review and wallet", bind.tx.slice(0, 160));
+    await mine(80);
+    await page.waitForSelector("[data-testid=owner-steps] > li:nth-child(6).done", { timeout: 75000 });
 
     // 7. signed results: wrong signature, wrong request binding, then the bound one; settle; duplicate refused
     await importFiles({ "oracle.json": { id: "88888888-2222-4333-8444-555555555555", step: "oracle", status: "admitted", attempt: ctx.attempt, oracleRequestId: ORACLE_REQ, jobId: PANEL_JOB } });
@@ -297,13 +302,19 @@ describe.skipIf(!RUN)("browser controls on a mainnet fork (SIMULATED)", () => {
     expect(await verify()).toMatch(/Settlement unavailable/);
     record("wrong request binding refused");
     await importFiles({ "settlement.json": await settlementFile(att, await sign(att)) });
-    expect(await verify()).toMatch(/Supported: review step 6/);
+    expect(await verify()).toMatch(/Verified. Review step 7/);
     const settle = await ownerSend("settle");
     record("settle via review and wallet (SIMULATED signer)", settle.tx.slice(0, 160));
     await mine(3);
+    await page.waitForSelector("[data-testid=owner-steps] > li:nth-child(7).done", { timeout: 75000 });
     const after = await readTree(client, rt);
-    expect(after.settled).toBe(true); expect(after.winners).toEqual([2, 4, 1, 3]);
-    expect(await verify()).toMatch(/Settlement unavailable/);
+    expect(after.settled).toBe(true);
+    // The operator checks rank order. V3 stores IDs in ascending order to allocate rounding remainders.
+    expect(after.winners).toEqual([1, 2, 3, 4]);
+    expect(after.giftPool).toBe(0n);
+    expect(after.settledAmount).toBe(t.giftPool);
+    expect(await page.locator("[data-testid=review-settle]").count()).toBe(0);
+    await expect(client.simulateContract({ address: ADDRESS, abi, functionName: "settle", args: [att, await sign(att)], account: OWNER })).rejects.toThrow(/SettlementUnavailable/);
     record("duplicate settlement refused after settling", { winners: after.winners, settledAmount: after.settledAmount });
 
     // 8. claims: alice has two wins and a referral credit, one claim pays all; a second claim is impossible
@@ -314,6 +325,7 @@ describe.skipIf(!RUN)("browser controls on a mainnet fork (SIMULATED)", () => {
     await tab("Account");
     await page.waitForSelector("[data-testid=claim]:enabled", { timeout: 60_000 });
     await page.click("[data-testid=claim]");
+    await page.locator(".card.tx").filter({hasText:"Claim balance"}).waitFor();
     const claimTx = await txDone();
     await mine(3);
     const end = await readTree(client, rt);

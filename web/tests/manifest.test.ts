@@ -3,7 +3,7 @@
 // every required gate, its evidence and a hosted HTTPS service.
 import { describe, expect, it } from "vitest";
 import readiness from "../deployment/readiness.json";
-import { REQUIRED_GATES } from "../src/release";
+import { purchasesAllowed, REQUIRED_GATES } from "../src/release";
 // @ts-ignore plain ESM build script without types
 import { buildManifest, checkRelease, REQUIRED_GATES as BUILD_GATES } from "../scripts/deployment.mjs";
 
@@ -22,6 +22,13 @@ describe("build-time release record", () => {
       rec({ gates: [...REQUIRED_GATES.map(verified), verified("extra")] }), rec({ gates: REQUIRED_GATES.map((id) => ({ ...verified(id), evidence: "" })) }),
       rec({ serviceUrl: null }), rec({ serviceUrl: "http://judging.test.example" }), rec({ ready: false })]) expect(() => checkRelease(bad)).toThrow();
     expect(() => buildManifest([], rec())).not.toThrow();
+  });
+  it("allows explicit direct IMD access only with all evidence and owner authorization", () => {
+    const direct = rec({ operatorMode: "direct-imd", serviceUrl: null });
+    expect(purchasesAllowed(checkRelease(direct))).toBe(true);
+    expect(purchasesAllowed(checkRelease({ ...direct, salesAuthorized: false }))).toBe(false);
+    expect(() => checkRelease({ ...direct, gates: direct.gates.filter(g => g.id !== "service-hosting") })).toThrow(/missing/);
+    expect(() => checkRelease({ ...direct, serviceUrl: "http://example.org" })).toThrow();
   });
   it("builds the checked-in record, closed", () => {
     const m = buildManifest([]);
