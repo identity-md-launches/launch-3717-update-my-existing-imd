@@ -411,7 +411,8 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   return (
     <div className={`app ${open ? "is-open" : "is-closed"}`}>
       <canvas ref={canvas} className="stage" aria-label="3D Christmas tree. Drag to orbit, pinch or scroll to zoom, tap an ornament to see it." />
-      <header className="top">
+      {/* phones up to 480 px: a connected or wrong-network wallet moves to a second header row (styles.css) */}
+      <header className={!FIXTURE && isConnected && address ? "top has-wallet" : "top"}>
         <div className="brand">
           <img src="./favicon.svg" width={28} height={28} alt="" />
           <h1>IMD Christmas Tree</h1>
@@ -474,7 +475,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
           draft={draft} setDraft={setDraft} taken={draftTaken} startPicking={startPicking} picking={picking} focus={(n) => { setSelected(n); scene.current?.focusSlot(n); }}
           refCheck={refCheck} setRefCheck={setRefCheck} retryRef={retryRef} refEdit={refEdit} setRefEdit={setRefEdit} removeRef={removeRef} badRef={badRef} busy={busy} address={address} client={client} run={run}
           viewJudging={() => { setTab("judging"); headingRef.current?.focus(); }} />}
-        {tab === "find" && <FindPanel tree={tree} acct={acct} acctError={accountError} onRetry={retryAccount} isConnected={!FIXTURE && isConnected} go={go} />}
+        {tab === "find" && <FindPanel tree={tree} error={publicError} acct={acct} acctError={accountError} onRetry={retryAccount} isConnected={!FIXTURE && isConnected} go={go} />}
         {tab === "wishes" && <WishesPanel rt={rt} tree={tree} error={publicError} go={go} onRetry={() => void refresh(true)} />}
         {tab === "refer" && <ReferPanel rt={rt} client={client} tree={tree} acct={acct} acctError={accountError} onRetry={retryAccount} address={isConnected ? address : undefined} draft={draft} refEdit={refEdit} removeRef={removeRef} retryRef={retryRef} refCheck={refCheck} />}
         {tab === "account" && <AccountPanel tree={tree} acct={acct} error={accountError} onRetry={retryAccount} ready={ready} isConnected={!FIXTURE && isConnected} busy={busy} run={run} address={address} />}
@@ -614,6 +615,11 @@ function HangPanel(p: {
   const refSummary: Record<RefState, string> = { none: "None", invalid: "Not applied", fixture: "not checked in the fixture", checking: "checking eligibility", error: "couldn’t verify eligibility", eligible: "eligible, receives 25%", ineligible: "not credited" };
   return (
     <section aria-label="Hang an ornament" className="hang">
+      {/* closed sales: say so, with the way to the judging status, before any of the purchase form */}
+      {releaseClosed && <div className="closed-status">
+        <p id="buy-note" className="note flush" role="status">{closedNote}</p>
+        {p.tree && !FIXTURE && p.viewJudging && <button className="btn wide" onClick={p.viewJudging} data-testid="view-judging">View judging status</button>}
+      </div>}
       <fieldset className="kinds">
         <legend>Ornament</legend>
         <div className="kind-grid">
@@ -699,9 +705,8 @@ function HangPanel(p: {
             ? split.state === "error" ? "Couldn’t verify eligibility" : split.state === "fixture" ? "60% or 85%, by referrer" : "Checking eligibility"
             : `${split.gift}%${price != null ? ` (${formatEth((price * BigInt(split.gift)) / 100n)})` : ""}`}</dd>
         </dl>
-        {checkErr ? <p id="buy-note" className="note flush err" role="alert">{checkErr}</p>
-          : <p id="buy-note" className="note flush" role="status">{checking ? "Checking the branch and referrer…" : releaseClosed ? closedNote : raceMsg || reason || "Your address, ornament and wish are public and permanent. Purchases are final."}</p>}
-        {releaseClosed && !checkErr && !checking && p.tree && !FIXTURE && p.viewJudging && <button className="btn wide" onClick={p.viewJudging} data-testid="view-judging">View judging status</button>}
+        {releaseClosed ? null : checkErr ? <p id="buy-note" className="note flush err" role="alert">{checkErr}</p>
+          : <p id="buy-note" className="note flush" role="status">{checking ? "Checking the branch and referrer…" : raceMsg || reason || "Your address, ornament and wish are public and permanent. Purchases are final."}</p>}
         {p.tree?.manual && <ManualNotice />}
         <button className="btn btn-primary wide" disabled={releaseClosed || !!reason || p.busy || checking} onClick={buy} aria-describedby="buy-note" data-testid="buy">
           {releaseClosed ? (p.tree ? "Sales closed" : "Sales status unavailable") : `Buy for ${price == null ? `${kindInfo.eth} ETH` : formatEth(price)}`}
@@ -887,7 +892,7 @@ function TxStatus({ tx, rt, onClose, busy, client }: { tx: TxPhase; rt: Runtime;
   );
 }
 
-function FindPanel({ tree, acct, acctError, onRetry, isConnected, go }: { tree: TreeState | null; acct: AccountState | null; acctError: string | null; onRetry: () => void; isConnected: boolean; go: (n: number) => void }) {
+export function FindPanel({ tree, error, acct, acctError, onRetry, isConnected, go }: { tree: TreeState | null; error: string | null; acct: AccountState | null; acctError: string | null; onRetry: () => void; isConnected: boolean; go: (n: number) => void }) {
   const [q, setQ] = useState("");
   const results = useMemo(() => {
     if (!tree || q.trim() === "") return [];
@@ -899,7 +904,11 @@ function FindPanel({ tree, acct, acctError, onRetry, isConnected, go }: { tree: 
     <section aria-labelledby="find-h">
       <h2 className="sr-only" id="find-h">Find an ornament</h2>
       <label>Slot number, owner address or wish text<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="1234" /></label>
-      {q && <p className="hint" role="status">{results.length} found</p>}
+      {/* a count only from a tree snapshot: an unread list cannot say an ornament is absent */}
+      {q && <p className={!tree && error ? "note err" : "hint"} role="status" data-testid="find-status">{!tree
+        ? error ? "Search unavailable. Refresh the mainnet data to try again." : "Reading ornaments from Ethereum."
+        : error && !FIXTURE ? `${results.length} found in the snapshot from block ${tree.blockNumber.toString()}, before the failed read.`
+        : `${results.length} found at block ${tree.blockNumber.toString()}.`}</p>}
       <ul className="list">{results.map((o) => <li key={o.slot}><button className="link" onClick={() => go(o.slot)}>Slot {o.slot}</button> {KINDS[o.kind - 1]?.name} · {short(o.owner)}<span className="wish-text">{o.wish}</span></li>)}</ul>
       <h3>Find my ornaments</h3>
       {!isConnected ? <p className="note">Connect a wallet to list your ornaments.</p>
@@ -946,7 +955,7 @@ export function WishesPanel({ rt, tree, error, go, onRetry }: { rt: Runtime; tre
       {tree.wishes.length === 0 ? (stale ? null : <p className="note" data-testid="no-wishes">{noWishesText(tree)}</p>)
         : <ol className="wish-list" data-testid="wish-list">{list.map((w) => (
           <li key={w.id} className={w.won ? "won" : undefined}>
-            <span className="wish-meta"><strong className="num">#{w.id}</strong> · <button className="link" onClick={() => go(w.slot)}>slot {w.slot}</button> · <a className="mono" href={`${rt.explorer}/address/${w.author}`} target="_blank" rel="noreferrer">{short(w.author)}</a>{w.won ? <> · <span className="ok">verified winner</span></> : null}</span>
+            <span className="wish-meta"><strong className="num">#{w.id}</strong> · <button className="link" onClick={() => go(w.slot)}>slot {w.slot}</button> · <a className="mono" href={`${rt.explorer}/address/${w.author}`} target="_blank" rel="noreferrer">{short(w.author)}</a>{w.won ? <> · <span className="ok">{tree.manual?.finalized ? "owner-confirmed winner" : "verified winner"}</span></> : null}</span>
             <span className="wish-text">{w.wish}</span>
           </li>))}</ol>}
       {list.length === 60 && <p className="hint">Showing the newest 60 matches. Narrow the search to see others.</p>}
@@ -1044,14 +1053,14 @@ function JudgingPanel({ rt, tree, error, ready, busy, run, isOwner, wallet }: { 
       </dl>
       {tree.attempts.length > 0 && <ul className="list">{tree.attempts.map((a) => <li key={a.id}>#{a.id}: {STATUS[a.status] ?? a.status}, started {formatUtc(a.startedAt)}{/^0x0+$/.test(a.goalId) ? ", no Goal bound" : <>, Goal <span className="mono">{a.goalId}</span></>}</li>)}</ul>}
       {phase === "bind-expired" && <button className="btn wide" disabled={!ready || busy} onClick={() => run({ label: "Void expired attempt", functionName: "voidExpiredAttempt" })}>Void the expired attempt</button>}
-      <JuryRehearsal />
-      {!FIXTURE && <><h3>Request judging</h3>
-      <JudgingService rt={rt} wallet={wallet} ready={ready} afterCutoff={tree.blockTime >= tree.deadline} hasWishes={tree.wishCount > 0n} settled={tree.settled} /></>}
-      <h3>{tree.manual?.finalized ? "Owner-confirmed winners" : "Verified winners"}</h3>
+      <h3>{tree.manual?.finalized ? "Owner-confirmed winners" : tree.settled ? "Verified winners" : "Live results"}</h3>
       {!tree.settled ? <p className="note" data-testid="winners-pending">None yet. Winners appear after settlement.</p>
         : <ol className="wish-list" data-testid="winners">{rows.map((w) => <li key={w.id} className="won">
             <span className="wish-meta"><strong className="num">#{w.id}</strong> · {w.author ? <a className="mono" href={`${rt.explorer}/address/${w.author}`} target="_blank" rel="noreferrer">{short(w.author)}</a> : "unknown"} · {w.share == null ? <span className="warn">share unavailable</span> : <span className="num">{formatEth(w.share, 18)}</span>}</span>
             <span className="wish-text">{w.wish}</span></li>)}</ol>}
+      <JuryRehearsal />
+      {!FIXTURE && <><h3>Request judging</h3>
+      <JudgingService rt={rt} wallet={wallet} ready={ready} afterCutoff={tree.blockTime >= tree.deadline} hasWishes={tree.wishCount > 0n} settled={tree.settled} /></>}
       <Readiness rt={rt} />
       <h3>How judging works</h3>
       <ol className="hint list">

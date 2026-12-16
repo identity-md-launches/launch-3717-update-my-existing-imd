@@ -6,6 +6,20 @@ Site: <https://christmastree.imd.site/>. Contract: [`0xB17540eB2fB03Ef710107B581
 
 **Sales are closed, and the payout flow is not ready.** 3 of 11 readiness checks are verified for V4 (contract, Goal body, rehearsal Goal). Open items include distinct live judges, judge provenance, an authenticated void, a V4-bound Oracle panel, panel separation, signer continuity, service hosting and the owner's on-chain judging terms. See [docs/owner/OWNER.md](docs/owner/OWNER.md). Nothing in this repository opens sales.
 
+## Review fixes (2026-12-16, second round)
+
+Seven reopened findings were reproduced in a browser or in code, then fixed. Website only: no chain action.
+
+- On phones up to 480px with a wallet connected, the header uses two rows. The title and Guide sit on the first, and the wallet button (address and Disconnect, or Switch to Ethereum) sits on the second, right-aligned.
+- While sales are closed, Hang shows the closed reason and "View judging status" above the form.
+- Judging shows "Live results" before the 50/50 rehearsal.
+- The gift-pool error wraps inside its strip.
+- Find shows no count without a tree read.
+- Wishes says "owner-confirmed winner" after a manual settlement.
+- Focused controls and Guide anchors stay clear of the sticky headers.
+
+Results (`npm test` 108 passed / 8 skipped, `tsc -b` clean, build passed, design probe 16/16, e2e 40/41 with one stale assertion from the V4 patch) and before/after measurements are in [VALIDATION.md](VALIDATION.md).
+
 ## This revision (2026-12-16): V4 release
 
 The tested frontend patch `https://the-imd-daily.duckdns.org/tree-v4-release/upgrade.patch` was applied to revision `bf59d7cec95b9912603f20fceb9426277d866dd6`. Its SHA-256 was checked before `git apply --check` and `git apply`: `3ef734062ce226a201a3ff5636adbde63619821a5887fdb425e6b4c9fafb0fe9`, a match. Website only: no chain action was taken.
