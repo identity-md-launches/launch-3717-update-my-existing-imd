@@ -1,3 +1,4 @@
+import { getAddress } from "viem";
 // "How it works": the public guide, at #guide. The rules are static text and render without a wallet, an
 // RPC or the deployment manifest. Status is read live from the contract and says so when it cannot be.
 import { useEffect, useState } from "react";
@@ -36,9 +37,9 @@ function Status() {
   const value = (f: (t: TreeState) => string) => t ? f(t) : live.phase === "loading" ? "Reading…" : "Unavailable";
   return <>
     <dl className="facts guide-facts" data-testid="guide-status">
-      <dt>Contract</dt><dd><span className="mono">{live.phase === "ok" ? live.rt.address : "0xfe324945bf6dd21f293cfadeabf2515a76874055"}</span> on Ethereum mainnet</dd>
+      <dt>Contract</dt><dd><span className="mono">{live.phase === "ok" ? getAddress(live.rt.address) : "Awaiting live address"}</span> on Ethereum mainnet</dd>
       <dt>Sales</dt><dd>{value((s) => s.salesOpen ? "Open in the contract" : s.blockTime >= s.deadline ? "Ended" : "Closed")}</dd>
-      <dt>Judging</dt><dd>{value((s) => JUDGING[judgingPhase(s)])}</dd>
+      <dt>Judging</dt><dd>{value((s) => s.manual?.finalized ? "Finished by owner approval" : JUDGING[judgingPhase(s)])}</dd>
       <dt>Oracle signer</dt><dd>{value((s) => s.oracleSigner === ZERO ? "Not set" : s.oracleSigner)}</dd>
       <dt>Gift pool</dt><dd className="num">{value((s) => formatEth(s.giftPool, 18))}</dd>
       <dt>Paid wishes</dt><dd className="num">{value((s) => s.wishCount.toString())}</dd>
@@ -119,22 +120,25 @@ export function Guide({ onBack }: { onBack: () => void }) {
         <h2 id="g-selection">How winners are chosen</h2>
         <ol>
           <li><strong>Snapshot.</strong> After 2027-01-01 00:00 UTC the owner starts one judging attempt. The contract fixes a snapshot of every paid wish.</li>
-          <li><strong>Fifty agents.</strong> The owner binds a judging Goal in which 50 distinct, independent agents each score every anonymized wish for sincerity (40), originality (30) and positive impact (30). Add the scores from all 50 reports for each wish. Ties go to the lower numeric wish ID. Wallets, spending and referrals are not inputs.</li>
-          <li><strong>Verdict verification.</strong> A separate oracle panel checks the 50 reports and the aggregation. Its members never count as judges. At least 50 must give the same answer, and more than half of the panel, before the result is signed.</li>
+          <li><strong>Fifty agents.</strong> The judging Goal calls for 50 distinct agents to score each wish without wallet details for sincerity (40), originality (30) and positive impact (30). Add the scores from all 50 reports for each wish. Ties go to the lower numeric wish ID. Wallets, spending and referrals are not inputs.</li>
+          <li><strong>Verdict verification.</strong> The rules call for a separate Oracle panel to check the 50 reports and totals. Panel separation has to be verified independently. At least 50 must give the same answer, and more than half of the panel, before the result is signed.</li>
           <li><strong>Settlement.</strong> Anyone can deliver the signed verdict. The contract checks it and credits the gift pool to the <strong>min(10, N)</strong> winning wishes, where N is the number of paid wishes, in <strong>equal shares</strong> (leftover wei goes to the lowest IDs).</li>
         </ol>
-        <p>If the bind window passes without a Goal, anyone can void the attempt and the owner can start another. The gift pool stays reserved until a valid verdict settles it.</p>
+        <p>If the bind window passes without a Goal, anyone can void the attempt and the owner can start another. The gift pool stays reserved until settlement.</p>
 
+        <h3>V4 only · owner fallback</h3>
+        <p>Check the contract version under Rules. V3 cannot use this option. On V4, seven days after binding a Goal the owner may publish up to ten paid wish IDs. The Judging tab lets anyone compare them with the 50 reports. After 48 hours the same owner can confirm. Changes restart the clock. A valid signed result can settle first.</p>
+        <p>Only eligible wishes can receive credit. The contract does not check the ranking or require proof of an Oracle outage. The owner could favor their own paid wishes. Review is public and grants no veto. If neither route completes, ETH can remain locked. There is no refund.</p>
         <h2 id="g-claims">Claims</h2>
         <p>Referral credits and gift shares collect as one claimable balance per wallet. A wallet with several winning wishes receives all its shares together in a single claim.</p>
 
         <h2 id="g-status">Status</h2>
         <Status />
 
-        <h2>Release notes, 10 December 2026</h2>
-        <p>Static text for this release, not live status.</p>
+        <h2>V4 release · 15 December 2026</h2>
+        <p>See Status above for live readings.</p>
         <ul>
-          <li>The judging service is built and tested locally. It is not hosted, and no Goal, payment, report or signature has been made in production.</li>
+          <li>The V4 contract is deployed on Ethereum. The 50-agent rehearsal used 12 examples. It did not select winners or test live payments. A separate signature test was for V3. It cannot settle V4.</li>
           <li>Purchases are off on this site, whatever the contract says, until every readiness check is verified and the owner authorises sales.</li>
           <li>Referral links and link previews use christmastree.imd.site.</li>
         </ul>

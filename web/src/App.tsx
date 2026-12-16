@@ -1,8 +1,10 @@
+import { V4_MAINNET } from "./config";
+import { ManualReview, ManualNotice } from "./operator/ManualReview";
 import { JuryRehearsal } from "./ui/JuryRehearsal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccount, useWalletClient } from "wagmi";
 import { OperatorPanel } from "./operator/OperatorPanel";
-import { parseEther, type Address, type PublicClient, type WalletClient } from "viem";
+import { getAddress, parseEther, type Address, type PublicClient, type WalletClient } from "viem";
 import { DEADLINE, INTENDED_JUDGES, KINDS, MODEL_CREDIT, MODEL_LOD_URLS, NOTICES_URL, REFRESH_MS, SLOT_FILE_URL, type Runtime } from "./config";
 import { checkReferrer, judgingPhase, makePublicClient, readAccount, readTree, sendTx, switchToChain, watchTx, winnerRows, type AccountState, type Eip1193, type Ornament, type Phase, type RefCheck, type TreeState, type TxPhase, type TxRequest, type WatchedTx } from "./chain";
 import { colorToHex, explainError, formatEth, formatUtc, hexToColor, sha256Hex, short, utf8Bytes, validAddress, ZERO, ZERO32 } from "./lib";
@@ -477,6 +479,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
         {tab === "refer" && <ReferPanel rt={rt} client={client} tree={tree} acct={acct} acctError={accountError} onRetry={retryAccount} address={isConnected ? address : undefined} draft={draft} refEdit={refEdit} removeRef={removeRef} retryRef={retryRef} refCheck={refCheck} />}
         {tab === "account" && <AccountPanel tree={tree} acct={acct} error={accountError} onRetry={retryAccount} ready={ready} isConnected={!FIXTURE && isConnected} busy={busy} run={run} address={address} />}
         {tab === "rules" && (FIXTURE ? <section><p className="note">Fixture view: the contract is not read here. Open the site without <span className="mono">?fixture</span> to see the live terms.</p></section> : <RulesPanel rt={rt} tree={tree} error={publicError} slots={slots} />)}
+        {tab === "judging" && tree?.manual && !FIXTURE && <ManualReview key={[rt.address,accountScope,tree.activeAttempt,tree.manual.hash,tree.settled].join("/")} tree={tree} client={client} rt={rt} run={run} owner={isOwner} disabled={!ready || !!publicError || busy} />}
         {tab === "judging" && <JudgingPanel rt={rt} tree={tree} error={publicError} ready={ready} busy={busy} run={run} isOwner={isOwner} wallet={wallet} />}
         {tab === "setup" && tree && isOwner && <OwnerPanel rt={rt} tree={tree} toOperator={() => { setTab("operator"); headingRef.current?.focus(); }} />}
         {tab === "export" && <ExportPanel rt={rt} tree={tree} />}
@@ -699,6 +702,7 @@ function HangPanel(p: {
         {checkErr ? <p id="buy-note" className="note flush err" role="alert">{checkErr}</p>
           : <p id="buy-note" className="note flush" role="status">{checking ? "Checking the branch and referrer…" : releaseClosed ? closedNote : raceMsg || reason || "Your address, ornament and wish are public and permanent. Purchases are final."}</p>}
         {releaseClosed && !checkErr && !checking && p.tree && !FIXTURE && p.viewJudging && <button className="btn wide" onClick={p.viewJudging} data-testid="view-judging">View judging status</button>}
+        {p.tree?.manual && <ManualNotice />}
         <button className="btn btn-primary wide" disabled={releaseClosed || !!reason || p.busy || checking} onClick={buy} aria-describedby="buy-note" data-testid="buy">
           {releaseClosed ? (p.tree ? "Sales closed" : "Sales status unavailable") : `Buy for ${price == null ? `${kindInfo.eth} ETH` : formatEth(price)}`}
         </button>
@@ -792,7 +796,7 @@ export function useReferralEarnings(rt: Runtime, address: Address | undefined, t
   useEffect(() => {
     setState(idle);
     if (!key || !address || !prices) return;
-    const t = new EarningsTracker({ rpcUrls: rt.rpcUrls, contract: rt.address, referrer: address, store: localStore(), key, prices, onChange: (s) => { if (!t.stopped) setState(s); } });
+    const t = new EarningsTracker({ deployBlock: BigInt(rt.manifest.deployBlock), rpcUrls: rt.rpcUrls, contract: rt.address, referrer: address, store: localStore(), key, prices, onChange: (s) => { if (!t.stopped) setState(s); } });
     tracker.current = t;
     setState(t.state);
     return () => { t.stop(); if (tracker.current === t) tracker.current = null; };
@@ -979,9 +983,11 @@ function RulesPanel({ rt, tree, error, slots }: { rt: Runtime; tree: TreeState |
   return (
     <section aria-labelledby="rules-h">
       <h2 className="sr-only" id="rules-h">Rules and configuration</h2>
-      <p>ImdChristmasTreeV3 on {rt.chain.name} at block {tree.blockNumber.toString()} ({formatUtc(tree.blockTime)}). Owner and fee beneficiary are immutable; there is no proxy, pause, refund or sweep.</p>
+      <p>{tree.manual ? "ImdChristmasTreeV4" : "ImdChristmasTreeV3"} on {rt.chain.name} at block {tree.blockNumber.toString()} ({formatUtc(tree.blockTime)}). Owner and fee beneficiary are immutable; there is no proxy, pause, refund or sweep.</p>
+      {tree.manual && <p><a href={rt.explorer+"/tx/"+V4_MAINNET.hash} target="_blank" rel="noopener noreferrer">V4 deployment · block {V4_MAINNET.number}</a></p>}
       <h3>Terms</h3>
       <dl className="facts">
+        <dt>Contract</dt><dd><a className="mono" data-testid="rules-contract" href={`${rt.explorer}/address/${rt.address}`} target="_blank" rel="noreferrer">{getAddress(rt.address)}</a></dd>
         <dt>Purchases close</dt><dd>{formatUtc(tree.deadline)} (exclusive)</dd>
         <dt>Sales</dt><dd data-testid="sales-status">{tree.salesOpen ? (purchasesAllowed(rt.manifest.release) ? "Open" : "Open in the contract, off on this site") : tree.salesOpened ? "Ended" : unset("Not opened")}</dd>
         <dt>Oracle signer</dt><dd className="mono">{tree.oracleSigner === ZERO ? unset("Not set (zero address)") : <a href={`${rt.explorer}/address/${tree.oracleSigner}`} target="_blank" rel="noreferrer">{short(tree.oracleSigner)}</a>}</dd>
@@ -1029,7 +1035,7 @@ function JudgingPanel({ rt, tree, error, ready, busy, run, isOwner, wallet }: { 
   return (
     <section aria-labelledby="judge-h" className="judging">
       <h2 className="sr-only" id="judge-h">Judging status</h2>
-      <p className={`note ${phase === "settled" ? "ok" : "warn"}`} role="status" data-testid="judging-phase">{PHASE_TEXT[phase]}</p>
+      <p className={`note ${phase === "settled" ? "ok" : "warn"}`} role="status" data-testid="judging-phase">{tree.manual?.finalized ? "Settled manually by the owner. Winners can claim." : PHASE_TEXT[phase]}</p>
       <dl className="facts">
         <dt>Paid wishes</dt><dd className="num">{tree.wishCount.toString()}</dd>
         <dt>Winning wishes</dt><dd className="num">min(10, {tree.wishCount.toString()}) = {tree.winnerCount.toString()}</dd>
@@ -1041,8 +1047,8 @@ function JudgingPanel({ rt, tree, error, ready, busy, run, isOwner, wallet }: { 
       <JuryRehearsal />
       {!FIXTURE && <><h3>Request judging</h3>
       <JudgingService rt={rt} wallet={wallet} ready={ready} afterCutoff={tree.blockTime >= tree.deadline} hasWishes={tree.wishCount > 0n} settled={tree.settled} /></>}
-      <h3>Verified winners</h3>
-      {!tree.settled ? <p className="note" data-testid="winners-pending">None yet. Winners appear here only after the contract accepts a signed verdict.</p>
+      <h3>{tree.manual?.finalized ? "Owner-confirmed winners" : "Verified winners"}</h3>
+      {!tree.settled ? <p className="note" data-testid="winners-pending">None yet. Winners appear after settlement.</p>
         : <ol className="wish-list" data-testid="winners">{rows.map((w) => <li key={w.id} className="won">
             <span className="wish-meta"><strong className="num">#{w.id}</strong> · {w.author ? <a className="mono" href={`${rt.explorer}/address/${w.author}`} target="_blank" rel="noreferrer">{short(w.author)}</a> : "unknown"} · {w.share == null ? <span className="warn">share unavailable</span> : <span className="num">{formatEth(w.share, 18)}</span>}</span>
             <span className="wish-text">{w.wish}</span></li>)}</ol>}
@@ -1051,7 +1057,7 @@ function JudgingPanel({ rt, tree, error, ready, busy, run, isOwner, wallet }: { 
       <ol className="hint list">
         <li><strong>Snapshot.</strong> After the cutoff, the owner exports the finalized list of paid wishes and verifies its hash against the contract.</li>
         <li><strong>{INTENDED_JUDGES} agents.</strong> Agents score each wish on sincerity (40), originality (30) and positive impact (30). The owner checks all 50 reports and distinct seats before starting the one-hour window to bind that exact Goal.</li>
-        <li><strong>Verdict verification.</strong> A separate oracle panel (at least the frozen minimums, and more than half of its seats agreeing) checks those reports and the aggregation, then signs the top min(10, N) wish IDs.</li>
+        <li><strong>Verdict verification.</strong> The project requires a separate Oracle panel to verify the scores. Separation from the judges must be checked independently. The contract checks a signer and vote counts.</li>
         <li><strong>Settlement.</strong> Anyone can deliver the signed verdict. The contract checks the signature, the snapshot and the panel numbers, then credits the gift pool in equal shares.</li>
       </ol>
       {isOwner && <p className="hint">Your owner controls are under Owner.</p>}

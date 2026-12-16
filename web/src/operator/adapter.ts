@@ -60,13 +60,14 @@ export async function readProjectHead(): Promise<{ head: string | null; running:
 export interface Inventory { schema: "imd-tree-release-inventory-v1"; sourceRevision: string; sourceRevisionKind?: string; sourceTrees?: Record<string, string>; generatedAt: string; files: { path: string; sha256: string; bytes: number }[]; inventorySha256: string }
 
 /** The job.continue request that updates the same site name. Never carries repoUrl or baseCommit. */
-export function continuationRequest(head: string, inv: Inventory) {
+export function continuationRequest(head: string, inv: Inventory, address = "0xfe324945bf6dd21f293cfadeabf2515a76874055") {
+  if (!/^0x[0-9a-f]{40}$/i.test(address)) throw new Error("Missing contract address");
   if (!UUID.test(head)) throw new Error("project.head must be a job UUID");
   if (!/^[0-9a-f]{40}$/.test(inv.sourceRevision)) throw new Error("The inventory names no tested source revision");
   const objective = [
     `Publish the tested IMD CHRISTMAS TREE release at ${SITE_URL} (site ${SITE_ID}, original project ${ORIGINAL_PROJECT}).`,
     `Tested source revision: git tree ${inv.sourceRevision} of web/ (git rev-parse <commit>:web must equal it). Serve its committed dist/ unchanged; release inventory sha256 ${inv.inventorySha256} over ${inv.files.length} files (dist/release-inventory.json).`,
-    "Keep Ethereum mainnet contract 0xfe324945bf6dd21f293cfadeabf2515a76874055: no new deployment, token, pool or changed economics. Sales stay closed until every release gate passes and the owner opens them.",
+    "Keep Ethereum mainnet contract " + address + ": no new deployment, token, pool or changed economics. Sales stay closed until every release gate passes and the owner opens them.",
     "Done only when the site record for this name serves asset hashes equal to the inventory.",
   ].join("\n");
   const input = { parentJobId: head, objective, skill: "build-website", ipfs: true } as Record<string, unknown>;

@@ -11,7 +11,7 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { mainnet } from "viem/chains";
-import abiJson from "../../public/abi/ImdChristmasTreeV3.json";
+import abiJson from "../../public/abi/ImdChristmasTreeV4.json";
 import manifest from "../../deployment/mainnet.json";
 import { readAccount, readTree, sendTx, type TxPhase } from "../../src/chain";
 import { REQUIRED_GATES } from "../../src/release";

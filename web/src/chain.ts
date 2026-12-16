@@ -1,11 +1,12 @@
 // Contract reads at a confirmed block, transactions reported from their receipts, and the
 // switch-or-add-chain flow. Everything takes the Runtime loaded from imd-deployment.json.
 import {
-  createPublicClient, fallback, http, parseEventLogs,
+  keccak256, createPublicClient, fallback, http, parseEventLogs,
   type Address, type Hash, type Hex, type PublicClient, type TransactionReceipt, type WalletClient,
 } from "viem";
 import { CONFIRMATIONS, PAGE_SIZE, type Runtime } from "./config";
 import { formatEth, ZERO } from "./lib";
+import pinned from "./v4-build.json";
 import { canDispatch } from "./release";
 
 export function makePublicClient(rt: Runtime): PublicClient {
@@ -18,7 +19,11 @@ export function makePublicClient(rt: Runtime): PublicClient {
 export interface Ornament { owner: Address; kind: number; color: number; slot: number; wish: string; wishId: number }
 export interface Wish { id: number; author: Address; slot: number; wish: string }
 export interface Attempt { id: number; starter: Address; startedAt: bigint; boundAt: bigint; goalId: Hex; status: number }
+export interface ManualState {
+  opens: bigint; until: bigint; hash: Hash; report: Hash; ids: number[]; finalized: boolean;
+}
 export interface TreeState {
+  manual?: ManualState;
   blockNumber: bigint;
   blockHash: Hash;
   blockTime: bigint;
@@ -97,8 +102,19 @@ export async function readTree(client: PublicClient, rt: Runtime): Promise<TreeS
       settledAmountError = !last;
     } catch { settledAmountError = true; }
   }
+  let manual: ManualState | undefined;
+  if (rt.manifest?.contracts?.some(c=>c.name==="ImdChristmasTreeV4")) {
+    const code=await client.getCode({address:rt.address,blockNumber:blk.number});
+    if(!code || keccak256(code)!==pinned.runtimeHash || owner!==pinned.owner || feeBeneficiary!==pinned.owner)
+      throw Error("V4 bytecode, owner or fee beneficiary mismatch.");
+    const [opens,until,hash,report,ids,finalized] = await Promise.all([
+      r<bigint>("manualOpensAt"), r<bigint>("reviewEnds"), r<Hash>("proposalHash"),
+      r<Hash>("evidenceHash"), r<bigint[]>("proposedWishes"), r<boolean>("manualSettlement")
+    ]);
+    manual={opens,until,hash,report,ids:ids.map(Number),finalized};
+  }
   return {
-    blockNumber: blk.number, blockHash: blk.hash, blockTime: blk.timestamp,
+    manual, blockNumber: blk.number, blockHash: blk.hash, blockTime: blk.timestamp,
     owner, feeBeneficiary, salesOpened, salesOpen, settled, deadline, oracleSigner, rulesHash,
     minPanelSize: Number(minPanelSize), minQuorum: Number(minQuorum), minAgreed: Number(minAgreed),
     giftPool, totalGiftContributed, totalClaimable, balance, prices, ornamentCount, wishCount, winnerCount,
@@ -243,6 +259,9 @@ export function summarizeReceipt(rt: Runtime, receipt: Pick<TransactionReceipt, 
       case "AttemptStarted": out.push(`Judging attempt #${a.attempt} started. Bind its Goal within one hour.`); break;
       case "GoalBound": out.push(`Goal ${String(a.goalId)} bound to attempt #${a.attempt}.`); break;
       case "AttemptVoided": out.push(`Attempt #${a.attempt} was voided. The gift pool stays reserved for a new attempt.`); break;
+      case "Proposed": out.push("Wish IDs published. The 48-hour review has started."); break;
+      case "ProposalCleared": out.push("Previous proposal cleared."); break;
+      case "ManualFinalized": out.push("Owner approval confirmed."); break;
       case "Settled": out.push(`The gift pool of ${formatEth(a.amount as bigint, 18)} was credited in equal shares to ${(a.wishIds as unknown[]).length} winning wishes.`); break;
       case "SalesOpened": out.push("Sales opened."); break;
       case "JudgingTermsSet": out.push("Judging terms saved."); break;

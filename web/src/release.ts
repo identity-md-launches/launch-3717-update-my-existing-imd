@@ -22,7 +22,7 @@ export interface ReleaseRecord {
   gates: Gate[];
 }
 
-const enabledActions = new Set(["buy", "claim", "startAttempt", "bindGoal", "voidExpiredAttempt", "settle", "setJudgingTerms", "openSales"]);
+const enabledActions = new Set(["proposeManual", "cancelManual", "finalizeManual", "buy", "claim", "startAttempt", "bindGoal", "voidExpiredAttempt", "settle", "setJudgingTerms", "openSales"]);
 /**
  * Calls the site only dispatches behind release gates: terms need every gate verified except onchain-terms (which setJudgingTerms itself sets), opening sales also needs the
  * owner's authorisation, and settle is offered only by the operator review after the signed result verifies.

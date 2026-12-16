@@ -35,3 +35,17 @@ describe("build-time release record", () => {
     expect(m.release.ready).toBe(false); expect(m.release.salesAuthorized).toBe(false); expect(m.release.serviceUrl).toBeNull();
   });
 });
+
+import {loadRuntime, V4_MAINNET} from "../src/config";
+import v4abi from "../public/abi/ImdChristmasTreeV4.json";
+const runtimeFor = (record: unknown, abi: unknown=v4abi)=>loadRuntime(async(url)=>Response.json(String(url).includes("imd-deployment")?record:abi));
+it("pins the Ethereum V4 deployment and rejects V3, another address or a swapped ABI",async()=>{
+  const record=buildManifest([]);
+  const runtime=await runtimeFor(record);
+  expect(runtime.address.toLowerCase()).toBe(V4_MAINNET.address.toLowerCase());
+  expect(runtime.manifest.deployBlock).toBe(26634923);
+  expect(runtime.manifest.release?.salesAuthorized).toBe(false);
+  for(const patch of [{name:"ImdChristmasTreeV3"},{address:"0xfe324945bf6dd21f293cfadeabf2515a76874055"}])
+    await expect(runtimeFor({...record,contracts:[{...record.contracts[0],...patch}]})).rejects.toThrow();
+  await expect(runtimeFor(record,[])).rejects.toThrow(/ABI/);
+});

@@ -1,28 +1,48 @@
 {
-  "launchId": "imd-christmas-tree-v3-mainnet",
+  "launchId": "imd-christmas-tree-v4-mainnet",
   "chainId": 1,
-  "sourceCommit": "8a39779ce18a3862887d89a0f3f86149a35702ae",
-  "sourceRepository": "https://github.com/identity-md-launches/launch-3716-release-imdchristmastreev3-merged-trunk",
-  "attestationHash": "ca2246b2ae1aadab03e2e90a4011d54cafa0d1c41648cfe2bf8a42cbfdd2b6f5",
-  "deployBlock": 26599026,
-  "deployTx": "0x49659dddcc5fa211709eff0b17d120d7038d3b5e54984e0d4c834bd95674fe4c",
+  "sourceCommit": "53b088dbf495ee92bca85454d1eb76e4716af50d",
+  "attestationHash": "926c3fa09c0d2a4b7452af1da92eb3943c53e3ff13ad304d504f8466892ef5e1",
+  "deployBlock": 26634923,
+  "deployTx": "0x3ae64daefb3a8ecb76539cefa9e2266f082660bdfa8c37c4aab520346bdff3ba",
   "expectedOwner": "0x48E4E74fE1d0c14404cEB57B9fec5b21329C6ec9",
   "contracts": [
-    { "name": "ImdChristmasTreeV3", "address": "0xfe324945bf6dd21f293cfadeabf2515a76874055", "abiHash": "b44fae9f3cff8d58c1ebacb4416c7a2661344fc622b5ae1480e2ad7f81a140cd" }
+    {
+      "name": "ImdChristmasTreeV4",
+      "address": "0xb17540eb2fb03ef710107b5815162463ff017c1f",
+      "abiHash": "b67b90e4d1ce03b94875f994e8bdce9b467e8846a892603c446f424758a49678"
+    }
   ],
   "network": {
     "chainId": 1,
     "name": "Ethereum",
     "testnet": false,
-    "rpcUrls": ["https://ethereum-rpc.publicnode.com", "https://1rpc.io/eth", "https://rpc.mevblocker.io", "https://eth.drpc.org"],
+    "rpcUrls": [
+      "https://ethereum-rpc.publicnode.com",
+      "https://1rpc.io/eth",
+      "https://rpc.mevblocker.io",
+      "https://eth.drpc.org"
+    ],
     "explorer": "https://etherscan.io",
-    "nativeCurrency": { "name": "Ether", "symbol": "ETH", "decimals": 18 }
+    "nativeCurrency": {
+      "name": "Ether",
+      "symbol": "ETH",
+      "decimals": 18
+    }
   },
   "walletAddChain": {
     "chainId": "0x1",
     "chainName": "Ethereum",
-    "nativeCurrency": { "name": "Ether", "symbol": "ETH", "decimals": 18 },
-    "rpcUrls": ["https://ethereum-rpc.publicnode.com"],
-    "blockExplorerUrls": ["https://etherscan.io"]
+    "nativeCurrency": {
+      "name": "Ether",
+      "symbol": "ETH",
+      "decimals": 18
+    },
+    "rpcUrls": [
+      "https://ethereum-rpc.publicnode.com"
+    ],
+    "blockExplorerUrls": [
+      "https://etherscan.io"
+    ]
   }
 }

@@ -7,12 +7,16 @@ import abi from '../public/abi/ImdChristmasTreeV3.json'
 import signed from './fixtures/tree-signed-test.json'
 import manifest from '../deployment/mainnet.json'
 
-const rt = { address: manifest.contracts[0].address, chain: { id: 1 }, abi } as unknown as Runtime
+const rt = { address: '0xfe324945bf6dd21f293cfadeabf2515a76874055', chain: { id: 1 }, abi } as unknown as Runtime
 const window = { fromBlock: BigInt(signed.window.fromBlock), toBlock: BigInt(signed.window.toBlock), blockHash: signed.window.toBlockHash as Hex }
 const {transaction, binding} = readOracle(signed, signed.id, rt, window)
 const digest = '0x7da6261996bcd50918520e54fface46c8b7e92fdfdff58571c960c29fd1fa30d'
 const expected = '0x5598aa9146215bc13eb26f2c692ad1461fd32982'
-describe('Tree mainnet compatibility test ca799ec3', () => {
+describe('Archived V3 compatibility test ca799ec3', () => {
+  it('rejects the V3 test signature for the active V4 consumer',()=>{
+    expect(manifest.contracts[0].name).toBe('ImdChristmasTreeV4')
+    expect(()=>readOracle(signed,signed.id,{...rt,address:manifest.contracts[0].address as Hex},window)).toThrow(/consumer/)
+  })
   it('reproduces the actual contract digest and IMD signature from the public record', async () => {
     const decoded = decodeFunctionData({abi:abi as Abi,data:transaction.data})
     const [message, signature] = decoded.args as [Record<string, unknown>,Hex]

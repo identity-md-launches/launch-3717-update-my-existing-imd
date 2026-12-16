@@ -2,11 +2,20 @@
 
 A shared 3D fir on Ethereum. Each ornament carries one paid wish, and up to ten judged wishes share the gift pool.
 
-Site: <https://christmastree.imd.site/>. Contract: [`0xfe324945bf6dd21f293cfadeabf2515a76874055`](https://etherscan.io/address/0xfe324945bf6dd21f293cfadeabf2515a76874055) (ImdChristmasTreeV3, chain 1).
+Site: <https://christmastree.imd.site/>. Contract: [`0xB17540eB2fB03Ef710107B5815162463Ff017C1f`](https://etherscan.io/address/0xB17540eB2fB03Ef710107B5815162463Ff017C1f) (ImdChristmasTreeV4, Ethereum mainnet, chain 1, deployed at block 26634923). The earlier V3 contract `0xfe324945bf6dd21f293cfadeabf2515a76874055` is no longer used by the site.
 
-**Sales are closed, and the payout flow is not ready.** 4 of 11 readiness checks are verified. Open blockers include the oracle signer commitment, a signed terminal failure, judge/panel separation and the owner's on-chain judging terms. See [docs/owner/OWNER.md](docs/owner/OWNER.md). Nothing in this repository opens sales.
+**Sales are closed, and the payout flow is not ready.** 3 of 11 readiness checks are verified for V4 (contract, Goal body, rehearsal Goal). Open items include distinct live judges, judge provenance, an authenticated void, a V4-bound Oracle panel, panel separation, signer continuity, service hosting and the owner's on-chain judging terms. See [docs/owner/OWNER.md](docs/owner/OWNER.md). Nothing in this repository opens sales.
 
-## This revision (2026-12-14)
+## This revision (2026-12-16): V4 release
+
+The tested frontend patch `https://the-imd-daily.duckdns.org/tree-v4-release/upgrade.patch` was applied to revision `bf59d7cec95b9912603f20fceb9426277d866dd6`. Its SHA-256 was checked before `git apply --check` and `git apply`: `3ef734062ce226a201a3ff5636adbde63619821a5887fdb425e6b4c9fafb0fe9`, a match. Website only: no chain action was taken.
+
+- **V4 pinned.** `web/deployment/mainnet.json` and `web/src/v4-build.json` pin ImdChristmasTreeV4 at `0xB17540eB2fB03Ef710107B5815162463Ff017C1f`, deploy block 26634923, ABI hash `b67b90e4…9678` and runtime hash `0x926c3fa0…f5e1`. At load the site rejects any other contract name, address, ABI or launch ID, and every read checks the runtime code hash, owner and fee beneficiary (`0x48E4E74fE1d0c14404cEB57B9fec5b21329C6ec9`).
+- **Owner fallback disclosed.** V4 lets the owner publish up to 10 wish IDs seven days after binding a Goal and confirm them after 48 hours of public review. The disclosure sits above Buy, in Judging and in the Guide. The owner review card in Judging lets anyone re-check all 50 reports against the published list.
+- **Still closed.** 11 readiness checks, `ready: false`, `salesAuthorized: false`. The 50/50 rehearsal stays a separate receipt with "No gifts were awarded"; live winners read "None yet".
+- **Small fixes from the design review**: Rules now shows the full checksummed contract address, the Guide shows it checksummed too, and the owner review card got the error style, an on-scale `code` size and a 44px checkbox row. See [VALIDATION.md](VALIDATION.md).
+
+## Revision of 2026-12-14
 
 The tested upgrade patch `https://the-imd-daily.duckdns.org/tree-v3/upgrade.patch` was applied to revision `cd37e421c8bd88bd2a695118061b4a19e19ed409`. Before `git apply --check` and `git apply`, its SHA-256 was checked: `36f0fa30c213714cb4bee823b51e12234f3b878e4f0947af12bcdb9e1528ceba`, a match.
 
@@ -33,7 +42,7 @@ This revision integrates launch-3725 at `a7a9af52113f269ebe0ca4d024f423c9a6bc867
 | `judging/` | Judging protocol and aggregation, shared by the service and anyone checking results |
 | `operator/` | Owner scripts: `check-goal.mjs` (validate 50 reports before binding; `rehearsal` mode re-checks 5754615d) and `goal-start.mjs` (free IMD quote) |
 | `docs/owner/OWNER.md` | The owner runbook, in order, with commands and open blockers |
-| `contracts/` | V3 source and ABI, used to check the deployed bytecode |
+| `contracts/` | V3 source and ABI (historical). The V4 ABI is `web/public/abi/ImdChristmasTreeV4.json`; its pinned hashes are in `web/src/v4-build.json` |
 | `docs/ACCEPTANCE.md` | Each requirement: run, simulated, or not run |
 | `docs/service/` | [HTTP interface](docs/service/API.md) and [operations](docs/service/OPERATIONS.md) |
 | `docs/owner/setup-proposals.json` | Unsigned owner transactions, for review only |
@@ -57,7 +66,23 @@ Commit `dist/` with every source change. `npm run build` runs `tsc -b` (the type
 
 To preview the committed export without Vite, serve the repository-root `dist/` from any static server, for example `python3 -m http.server 4190 --directory dist`. All asset URLs are relative (`base: "./"`), so it also works under a gateway subpath.
 
-### Results of this revision (2026-12-14, Node 24.21.0)
+### Results of this revision (2026-12-16, Node 24.22.1, npm 11.19.1)
+
+| Command | Result |
+| --- | --- |
+| `npm ci` (web) | 122 packages from the lockfile, 0 vulnerabilities |
+| `npm test` (web) | 13 files passed, 3 skipped (fork suites, opt-in). 102 passed, 8 skipped |
+| `tsc -b` (web, first step of `npm run build`) | Clean |
+| `npm run build` (web) | Passed: 80-file release inventory, copied to `dist/` |
+| `node --test judging/… operator/check-goal.test.mjs` | 34 passed |
+| On-chain read of V4 (read only, finalized block 26641182) | Runtime hash, owner, fee beneficiary and deploy tx match the pins; sales not opened |
+| Scratch Playwright check on `dist/`, 390 and 1440, live V4 reads | 41/41 passed (address, closed sales, Rules, Judging, rehearsal kept separate, 11 checks, no overflow, no errors) |
+| `taste.mjs` design probe | 16/16 passed |
+| `dist/` against `release-inventory.json` and `imd-deployment.json` | 80/80 and 79/79 SHA-256 matches |
+
+The service (`service/`) was not changed and its tests were not rerun this revision.
+
+### Results of revision 2026-12-14 (Node 24.21.0)
 
 | Command | Result |
 | --- | --- |

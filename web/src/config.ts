@@ -2,9 +2,11 @@
 // wallet_addEthereumChain parameters) are NOT written here: they are loaded at runtime from the
 // exported imd-deployment.json, which the build generates from the attested handoff. Only
 // presentation constants and the bundled asset paths live in this file. No keys, no private RPCs.
-import { defineChain, type Abi, type Address, type Chain } from "viem";
+import pinned from "./v4-build.json";
+import { defineChain, keccak256, toHex, type Abi, type Address, type Chain } from "viem";
 import type { ReleaseRecord } from "./release";
 
+export const V4_MAINNET = {"address": "0xB17540eB2fB03Ef710107B5815162463Ff017C1f", "hash": "0x3ae64daefb3a8ecb76539cefa9e2266f082660bdfa8c37c4aab520346bdff3ba", "number": 26634923} as const;
 export const SITE_NAME = "IMD Christmas Tree";
 /** The published address. Referral links and share metadata always use it, whatever gateway served the page. */
 export const CANONICAL_URL = "https://christmastree.imd.site/";
@@ -95,14 +97,23 @@ export async function loadRuntime(fetcher: typeof fetch = fetch): Promise<Runtim
   if (!res.ok) throw new Error(`imd-deployment.json could not be loaded (${res.status})`);
   const manifest = (await res.json()) as DeploymentManifest;
   if (manifest.version !== 1) throw new Error("Unsupported deployment manifest version");
-  const entry = manifest.contracts.find((c) => c.name === "ImdChristmasTreeV3");
-  if (!entry) throw new Error("ImdChristmasTreeV3 is not in the deployment manifest");
+  if (manifest.contracts.length !== 1) throw Error("Expected one tree contract.");
+  const entry = manifest.contracts.find((c) => c.name === "ImdChristmasTreeV4");
+  if (entry?.name === "ImdChristmasTreeV4" && (manifest.chainId !== 1 || manifest.expectedOwner !== pinned.owner || manifest.attestationHash !== pinned.runtimeHash.slice(2) || entry.abiHash !== pinned.abiHash ||
+      manifest.launchId !== "imd-christmas-tree-v4-mainnet" || manifest.deployBlock !== V4_MAINNET.number || entry.address.toLowerCase() !== V4_MAINNET.address.toLowerCase()))
+    throw new Error("V4 requires its own verified deployment.");
+  if (!entry) throw new Error("This release requires the V4 deployment. Refresh the page.");
   if (!manifest.network) throw new Error("The deployment manifest has no network block");
   if (manifest.network.chainId !== manifest.chainId) throw new Error("Manifest chain and network chain differ");
   if (/^(https?:)?\/\/|\.\./.test(entry.abiPath)) throw new Error("ABI path must be relative");
   const abiRes = await fetcher(`./${entry.abiPath}`);
   if (!abiRes.ok) throw new Error(`ABI ${entry.abiPath} could not be loaded`);
   const abi = (await abiRes.json()) as Abi;
+  if(entry.name === pinned.name) {
+    const sort = (v: unknown):unknown => Array.isArray(v) ? v.map(sort) : v && typeof v === "object" ?
+      Object.fromEntries(Object.keys(v).sort().map(k=>[k,sort((v as Record<string,unknown>)[k])])) : v;
+    if (keccak256(toHex(JSON.stringify(sort(abi)))).slice(2)!==pinned.abiHash) throw Error("Unexpected V4 ABI.");
+  }
   return {
     manifest,
     chain: chainFromNetwork(manifest.network),

@@ -19,7 +19,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { mainnet } from "viem/chains";
 // @ts-ignore: plain ESM protocol module from the pinned source
 import { encodeReport } from "../../../judging/protocol/index.mjs";
-import abiJson from "../../public/abi/ImdChristmasTreeV3.json";
+import abiJson from "../../public/abi/ImdChristmasTreeV4.json";
 import manifest from "../../deployment/mainnet.json";
 import { readAccount, readTree } from "../../src/chain";
 import { attemptContext, buildGoal, uuidWord } from "../../src/operator/goal";
@@ -138,7 +138,7 @@ describe.skipIf(!RUN)("browser controls on a mainnet fork (SIMULATED)", () => {
     await page.addInitScript(forkWallet(RPC, OWNER));
     await page.route("**/imd-deployment.json", async (r) => {
       const m = await (await r.fetch()).json();
-      m.network.rpcUrls = [RPC]; m.deployBlock = deployBlock;
+      m.network.rpcUrls = [RPC]; // preserve the pinned V4 deployment block
       m.release = { ...m.release, releasedAt: "SIMULATED", ready: true, salesAuthorized: true, serviceUrl: "https://judging.test.invalid",
         gates: m.release.gates.map((g: object) => ({ ...g, status: "verified", evidence: "SIMULATED fork run", missing: null })) };
       await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(m) });

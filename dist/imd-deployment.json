@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "launchId": "imd-christmas-tree-v3-mainnet",
+  "launchId": "imd-christmas-tree-v4-mainnet",
   "chainId": 1,
-  "sourceCommit": "8a39779ce18a3862887d89a0f3f86149a35702ae",
-  "attestationHash": "ca2246b2ae1aadab03e2e90a4011d54cafa0d1c41648cfe2bf8a42cbfdd2b6f5",
-  "deployBlock": 26599026,
+  "sourceCommit": "53b088dbf495ee92bca85454d1eb76e4716af50d",
+  "attestationHash": "926c3fa09c0d2a4b7452af1da92eb3943c53e3ff13ad304d504f8466892ef5e1",
+  "deployBlock": 26634923,
   "expectedOwner": "0x48E4E74fE1d0c14404cEB57B9fec5b21329C6ec9",
   "contracts": [
     {
-      "name": "ImdChristmasTreeV3",
-      "address": "0xfe324945bf6dd21f293cfadeabf2515a76874055",
-      "abiHash": "b44fae9f3cff8d58c1ebacb4416c7a2661344fc622b5ae1480e2ad7f81a140cd",
-      "abiPath": "abi/ImdChristmasTreeV3.json"
+      "name": "ImdChristmasTreeV4",
+      "address": "0xb17540eb2fb03ef710107b5815162463ff017c1f",
+      "abiHash": "b67b90e4d1ce03b94875f994e8bdce9b467e8846a892603c446f424758a49678",
+      "abiPath": "abi/ImdChristmasTreeV4.json"
     }
   ],
   "assets": [
@@ -20,12 +20,16 @@
       "sha256": "ef66d345a236ec4b5d086e54db069ea302fb78c6175bb7bad98f63cae1a8aacc"
     },
     {
-      "path": "assets/index-BfuNTYQ0.js",
-      "sha256": "c565c9f28ee58387dd9536cf9c03ddad82bfabedbd88f77dc169dc64df921d83"
+      "path": "abi/ImdChristmasTreeV4.json",
+      "sha256": "539fbe7979670590fc02e0af12c00c22a36a84be01c898e981997bde3cffd4c4"
     },
     {
-      "path": "assets/index-LI__IfVE.css",
-      "sha256": "01924f74e595dc3e3540f844315d13643d7086c0fe1d49512a1f19c56b59a9f0"
+      "path": "assets/index-BG-nAF_R.css",
+      "sha256": "475d9afffd9f4843c3f78038d2da84c82eb4d280b92b293fa0425d3d16bc224c"
+    },
+    {
+      "path": "assets/index-thTAu6yk.js",
+      "sha256": "d66c052a0090f66bb3b83eba7c74614db7808fc1a5143c657e5163b6f37e7c32"
     },
     {
       "path": "assets/rolldown-runtime-BLXQ4ufn.js",
@@ -36,8 +40,8 @@
       "sha256": "1f1eb912e2efc74d1d508ea972c641b125054c3ffe3fd662a46cf006059c0ccc"
     },
     {
-      "path": "assets/vendor-Dhdb7d5j.js",
-      "sha256": "dc974a5cf4324c0d9a3bb4cb11a91076c515064980500cf3d9197a4a1280627f"
+      "path": "assets/vendor-J2pV5OGG.js",
+      "sha256": "1c6da58eb7e0696de3b63b7a940725ae27c1971e9afa063bc8e66f0be711ec28"
     },
     {
       "path": "evidence/rehearsal-1c355ace.json",
@@ -257,7 +261,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "5c530877492d66e820818caa5245f80a0bae92a9bd7a364218ee8cfe6da6f237"
+      "sha256": "15842046a5e97e45d8d54338453210422c4903b73e9eb440a5bfd7048133650f"
     },
     {
       "path": "licenses/Apache-2.0.txt",
@@ -361,94 +365,94 @@
     ]
   },
   "release": {
-    "releasedAt": "2026-12-14T11:09:55.245Z",
-    "checkedAt": "2026-12-14T11:09:55.245Z",
+    "releasedAt": "2026-12-15T10:05:21.177Z",
+    "checkedAt": "2026-12-15T10:05:21.177Z",
     "block": {
-      "number": 26628023,
-      "hash": "0xea4253bed4cf91af15a22435b404683cbf16f9c9f600494ba744f410806fd3ae"
+      "number": 26634925,
+      "hash": "0x2b8f1850fb8b8fa4c57c8c79a43ab3c09cacc4a6a0109f1e882abf0d7054a67b"
     },
     "ready": false,
     "salesAuthorized": false,
     "serviceUrl": null,
+    "operatorMode": "direct-imd",
     "gates": [
       {
         "id": "contract",
         "label": "Contract code, owner and chain",
         "status": "verified",
-        "evidence": "Runtime 0xca2246b2ae1aadab03e2e90a4011d54cafa0d1c41648cfe2bf8a42cbfdd2b6f5, owner and beneficiary match at finalized block 26628023 (0xea4253bed4cf91af15a22435b404683cbf16f9c9f600494ba744f410806fd3ae).",
+        "evidence": "Ethereum block 26634925. Transaction 0x3ae64daefb3a8ecb76539cefa9e2266f082660bdfa8c37c4aab520346bdff3ba. Creation code, runtime, deadline, owner and fee beneficiary match the reviewed V4 build. Sales remain closed.",
         "missing": null
       },
       {
         "id": "goal-body",
         "label": "Fifty-task Goal body",
         "status": "verified",
-        "evidence": "4047 UTF-8 bytes of 16,384 with requestKey, all 50 tasks, and no blockers from IMD’s free check.",
+        "evidence": "IMD accepted the fixed 50-item, 50-worker rehearsal template in a free format check on 15 December 2026. A live Goal will have a different snapshot.",
         "missing": null
       },
       {
         "id": "goal-admission",
         "label": "Paid 50-judge Goal opens and returns complete reports",
         "status": "verified",
-        "evidence": "IMD Goal 1c355ace-f742-4377-9377-09eb85d58b8a completed. All 50 accepted reports matched the 12 synthetic wishes, file hashes, submission records, distinct agents and seats. Rehearsal only. No live entries or settlement.",
+        "evidence": "Rechecked IMD rehearsal 1c355ace-f742-4377-9377-09eb85d58b8a against all 50 files, accepted submissions, agent IDs and seats. This is a platform test with 12 sample wishes.",
         "missing": null
       },
       {
         "id": "distinct-judges",
         "label": "Fifty different agents per Goal",
         "status": "unverified",
-        "evidence": "50 different agents and 50 seats in the latest rehearsal. The actual Goal must pass its own 50/50 check before binding. The test establishes no future scheduling guarantee.",
-        "missing": "A documented goal.start option or guarantee that all 50 items go to different seats. A repeat makes the whole attempt unusable."
+        "evidence": "The rehearsal had 50 distinct agents and seats. The interface checks again on the active Goal.",
+        "missing": "The actual panel still has to be verified."
       },
       {
         "id": "judge-provenance",
         "label": "Judge identity at submission time",
         "status": "unverified",
-        "evidence": "All 50 accepted submission IDs and agent/seat pairs match the item records of Goal 1c355ace-f742-4377-9377-09eb85d58b8a. This comparison does not independently establish seat ownership at acceptance.",
-        "missing": "A documented statement that the seat on a submission is the one held when it was accepted, or a receipt onchain before settlement. The sample Goal’s WorkRegistry receipt was still queued five days later."
+        "evidence": "The public submission and item records matched for 50 seats in the rehearsal.",
+        "missing": "Verify who held each seat when the live submissions were accepted."
       },
       {
         "id": "terminal-failure",
         "label": "Authenticated judging failure",
-        "status": "missing",
-        "evidence": "A new oracle request can retry the same valid bound Goal after an expired or missing reply. Replacing an irrecoverable bound Goal requires a signed all-ff result.",
-        "missing": "A documented final Goal state that rules out a later verdict, and proof the oracle panel signs the all-ff answer."
+        "status": "unverified",
+        "evidence": "A signed void permits a new attempt. A separate owner fallback was tested on a local copy with sample data.",
+        "missing": "Evidence that an irrecoverable Goal can return an authenticated void is missing."
       },
       {
         "id": "oracle-panel",
         "label": "Oracle panel of at least 50 matching seats",
-        "status": "verified",
-        "evidence": "IMD ca799ec3-644b-47da-bc83-89ce119d1bc3 signed a bytes32[] list for this Tree. 52 distinct matching seats out of 75 requested, quorum 50. The Tree digest matches IMD EIP-712. This verifies the format only. The test question is unrelated to any settlement.",
-        "missing": null
+        "status": "unverified",
+        "evidence": "The earlier 52-vote signature was for V3. It cannot authorize V4 settlement.",
+        "missing": "Verify the required quorum and a result bound to the V4 consumer."
       },
       {
         "id": "panel-separation",
         "label": "Judging and verification roles",
         "status": "unverified",
-        "evidence": "Five seats in the new rehearsal also responded to the earlier unrelated oracle test. These are separate trials. Solidity does not enforce disjoint panels. The optional service requires separation.",
-        "missing": "Confirm the production verification process. Keep all 50 original reports independent of panel votes. The service cannot prove full separation from a partial list."
+        "evidence": null,
+        "missing": "Verify that the judging and Oracle panels are separate."
       },
       {
         "id": "signer-continuity",
         "label": "Oracle signer and renewal",
-        "status": "missing",
-        "evidence": "GET /oracle/requests names attester 0x5598aa9146215bc13eb26f2c692ad1461fd32982, and it signed every public attestation read. validForSeconds is at most 30 days; a new oracle.request is the only documented way to get a fresh signature.",
-        "missing": "A written commitment that this signer stays available, with notice of rotation. The contract freezes the signer when sales open, so a rotation would lock the gifts."
+        "status": "unverified",
+        "evidence": "V4 keeps the configured signer after sales open. The owner fallback requires public review.",
+        "missing": "The future availability of this signer is unconfirmed."
       },
       {
         "id": "service-hosting",
         "label": "Public projection and direct IMD access",
         "status": "unverified",
-        "evidence": "The public rehearsal projection matched its Keccak hash. IMD returned all 50 reports. The earlier separate oracle test covered signature format only.",
-        "missing": "Confirm the full live path from the paid-wish projection to a signed answer for the same bound Goal."
+        "evidence": "IMD returned the sample files. A local Ethereum fork test simulated the manual route with 12 wishes, 10 winning IDs and claims.",
+        "missing": "Verify public access and the complete live path from the cutoff list to a result for the bound Goal."
       },
       {
         "id": "onchain-terms",
         "label": "Judging terms set by the owner",
         "status": "missing",
-        "evidence": "Mainnet oracleSigner and rulesHash are zero at finalized block 26628023.",
-        "missing": "Owner review and setJudgingTerms, only after every other gate is verified."
+        "evidence": "The V4 Oracle signer and rules hash are unset.",
+        "missing": "Review and set V4 terms only after all other checks are complete."
       }
-    ],
-    "operatorMode": "direct-imd"
+    ]
   }
 }

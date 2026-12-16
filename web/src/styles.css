@@ -291,7 +291,7 @@ progress.scan { width: 100%; height: 6px; accent-color: var(--gold); }
 .guide-table thead th { color: var(--muted); font-weight: 600; }
 .guide-facts { font-size: var(--fs-m); }
 .guide-foot { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-s); }
-code { font-family: var(--mono); font-size: 0.92em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+code { font-family: var(--mono); font-size: var(--fs-s); overflow-wrap: anywhere; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
 /* stand-alone text buttons (not inline in a sentence) keep a 44 px hit area */
 .branch-row .link, .ref-line .link, .strip .link, .list .link { min-height: 44px; }
 .pick-bar:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
@@ -328,3 +328,10 @@ code { font-family: var(--mono); font-size: 0.92em; background: var(--surface-2)
 .jury-receipt p { margin: 8px 0 4px; text-wrap: pretty; }
 .jury-links { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .jury-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--fs-s); }
+
+/* V4 owner review panel */
+.manual { overflow-wrap: anywhere; display: grid; gap: 8px; margin-top: 12px; }
+.manual h3, .manual p, .manual ol { margin: 0; }
+.manual ol { padding-left: 20px; }
+.manual .check { display: flex; flex-direction: row; font-weight: 400; gap: 8px; align-items: flex-start; min-height: 44px; }
+.manual .check input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }

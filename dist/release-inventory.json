@@ -1,14 +1,14 @@
 {
  "schema": "imd-tree-release-inventory-v1",
- "sourceRevision": "9d3da9d0988f3de6ab5e5a93fc3c5644342a0587",
+ "sourceRevision": "3c2a96ab787204e2eb9cb6bca6bcb0609052f33e",
  "sourceRevisionKind": "git tree ID of web/ (check: git rev-parse <commit>:web)",
  "sourceTrees": {
-  "web": "9d3da9d0988f3de6ab5e5a93fc3c5644342a0587",
+  "web": "3c2a96ab787204e2eb9cb6bca6bcb0609052f33e",
   "judging": "d874e11500f78af89ee6aa29b8d32830d37da96d",
   "service": "702378b0f32771e9ad2f7a442ef979ae1badd754",
   "contracts": "71faa9b5f337e6001db93ac7a351ed92d04114bc"
  },
- "generatedAt": "2026-12-14T12:43:03.546Z",
+ "generatedAt": "2026-12-16T07:08:42.570Z",
  "files": [
   {
    "path": "abi/ImdChristmasTreeV3.json",
@@ -16,14 +16,19 @@
    "bytes": 27492
   },
   {
-   "path": "assets/index-BfuNTYQ0.js",
-   "sha256": "c565c9f28ee58387dd9536cf9c03ddad82bfabedbd88f77dc169dc64df921d83",
-   "bytes": 260044
+   "path": "abi/ImdChristmasTreeV4.json",
+   "sha256": "539fbe7979670590fc02e0af12c00c22a36a84be01c898e981997bde3cffd4c4",
+   "bytes": 32120
   },
   {
-   "path": "assets/index-LI__IfVE.css",
-   "sha256": "01924f74e595dc3e3540f844315d13643d7086c0fe1d49512a1f19c56b59a9f0",
-   "bytes": 20819
+   "path": "assets/index-BG-nAF_R.css",
+   "sha256": "475d9afffd9f4843c3f78038d2da84c82eb4d280b92b293fa0425d3d16bc224c",
+   "bytes": 21165
+  },
+  {
+   "path": "assets/index-thTAu6yk.js",
+   "sha256": "d66c052a0090f66bb3b83eba7c74614db7808fc1a5143c657e5163b6f37e7c32",
+   "bytes": 269053
   },
   {
    "path": "assets/rolldown-runtime-BLXQ4ufn.js",
@@ -36,9 +41,9 @@
    "bytes": 689212
   },
   {
-   "path": "assets/vendor-Dhdb7d5j.js",
-   "sha256": "dc974a5cf4324c0d9a3bb4cb11a91076c515064980500cf3d9197a4a1280627f",
-   "bytes": 636403
+   "path": "assets/vendor-J2pV5OGG.js",
+   "sha256": "1c6da58eb7e0696de3b63b7a940725ae27c1971e9afa063bc8e66f0be711ec28",
+   "bytes": 636411
   },
   {
    "path": "evidence/rehearsal-1c355ace.json",
@@ -312,12 +317,12 @@
   },
   {
    "path": "imd-deployment.json",
-   "sha256": "7b05a03ed445c5cbdda7a0b460cffa6bbbac1dc0ca13b4f067fe91fbed0d556c",
-   "bytes": 21148
+   "sha256": "3f03bc92dd405962afb930aec004083a7595d0a268b9529f270c92c02426139f",
+   "bytes": 20071
   },
   {
    "path": "index.html",
-   "sha256": "5c530877492d66e820818caa5245f80a0bae92a9bd7a364218ee8cfe6da6f237",
+   "sha256": "15842046a5e97e45d8d54338453210422c4903b73e9eb440a5bfd7048133650f",
    "bytes": 1996
   },
   {
@@ -406,5 +411,5 @@
    "bytes": 568918
   }
  ],
- "inventorySha256": "8cef2c4717b4817be4331e5a81425aef57a411c3b87e72918c09fd4889b94fc5"
+ "inventorySha256": "5941fb1703801735de8c14c742099af0e4c4af62dbba0db26c0e1b81bed0d24b"
 }

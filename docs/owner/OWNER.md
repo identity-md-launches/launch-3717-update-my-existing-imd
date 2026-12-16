@@ -1,6 +1,8 @@
 # Owner runbook: terms to claims
 
-Contract `0xfe324945bf6dd21f293cfadeabf2515a76874055` on Ethereum mainnet (chain 1). Owner, founder and operations: `0x48E4E74fE1d0c14404cEB57B9fec5b21329C6ec9`. All contract calls below go to the contract with value 0 and are signed in the owner's own wallet. The site simulates each one first ("Re-read, simulate and review") and never signs. Open the site, connect the owner wallet, then open the **Owner** tab. It lists these steps in order and shows each one's preconditions as read from the chain.
+> **16 Dec 2026: the site now uses ImdChristmasTreeV4 at `0xB17540eB2fB03Ef710107B5815162463Ff017C1f` (Ethereum mainnet, deployed at block 26634923).** The steps below were written for V3 and apply to V4 with the same function names, plus V4's owner fallback (`proposeManual`, `cancelManual`, `finalizeManual`), which the site offers in Judging only after a bound Goal has waited 7 days and its 50 reports have been re-checked. Every V3 signature, including the earlier 52-vote Oracle test, cannot settle V4. Sales stay closed.
+
+Contract (historical, V3) `0xfe324945bf6dd21f293cfadeabf2515a76874055` on Ethereum mainnet (chain 1). Owner, founder and operations: `0x48E4E74fE1d0c14404cEB57B9fec5b21329C6ec9`. All contract calls below go to the contract with value 0 and are signed in the owner's own wallet. The site simulates each one first ("Re-read, simulate and review") and never signs. Open the site, connect the owner wallet, then open the **Owner** tab. It lists these steps in order and shows each one's preconditions as read from the chain.
 
 **Status on 2026-12-12: no step is ready. Sales are closed and must stay closed** until the release checks in `web/deployment/readiness.json` are verified (see "Open blockers"). The payout flow is **not ready**.
 

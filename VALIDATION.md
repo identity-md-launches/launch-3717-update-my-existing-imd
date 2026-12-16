@@ -1,4 +1,79 @@
-# Validation, 14 December 2026 (this revision)
+# Validation, 16 December 2026 (this revision: V4 release)
+
+Run on the build machine with Node 24.22.1 and npm 11.19.1. The verifier checks paths and bytes only. These results carry no independent authority.
+
+## Scope: the pinned V4 patch
+
+- Base: project revision `bf59d7cec95b9912603f20fceb9426277d866dd6` (HEAD before this change).
+- Patch: `https://the-imd-daily.duckdns.org/tree-v4-release/upgrade.patch`, downloaded to an empty folder outside the repository. 92,285 bytes. `sha256sum` gave `3ef734062ce226a201a3ff5636adbde63619821a5887fdb425e6b4c9fafb0fe9`, equal to the pinned value. Then `git apply --check` (passed) and `git apply` (applied). 19 files: 14 modified, 5 added, all under `web/`. No build configuration, `package.json`, lockfile, `.github/` or `.git/` path is touched.
+- Read before applying. The patch pins ImdChristmasTreeV4 (`web/deployment/mainnet.json`, `web/src/v4-build.json`, `web/public/abi/ImdChristmasTreeV4.json`), adds the runtime/owner/fee-beneficiary check on every read (`web/src/chain.ts`) and the manifest/ABI pin at load (`web/src/config.ts`), adds the V4 owner review card and its disclosure (`web/src/operator/ManualReview.tsx`), moves `loadEvidence` into its own module, updates the Guide and the 11 readiness checks (3 verified), and adds tests. `ready: false`, `salesAuthorized: false`, `serviceUrl: null` stay as they were. The 3D scene, prices, slots, referrals and claim flow are untouched.
+- No chain action, IMD fee, Goal or oracle request was made by this job.
+
+## On-chain check of the pinned values (read only)
+
+Read through this machine's mainnet RPC (public equivalent: `https://ethereum-rpc.publicnode.com`) at finalized block 26641182:
+
+| Value | Read | Pinned |
+| --- | --- | --- |
+| `keccak256(code)` at `0xB17540eB2fB03Ef710107B5815162463Ff017C1f` | `0x926c3fa09c0d2a4b7452af1da92eb3943c53e3ff13ad304d504f8466892ef5e1`, 21,978 bytes | same (`v4-build.json`) |
+| Deploy tx `0x3ae64dae…f3ba` | success, block 26634923, created this address | block 26634923 |
+| `owner()`, `feeBeneficiary()` | `0x48E4E74fE1d0c14404cEB57B9fec5b21329C6ec9` both | same |
+| `salesOpen()`, `salesOpened()`, `settled()` | false, false, false | sales closed |
+| `oracleSigner()`, `rulesHash()` | zero, zero | "onchain-terms: missing" |
+| `wishCount()`, `giftPool()` | 0, 0 | |
+
+## Commands and results
+
+| Command | Result |
+| --- | --- |
+| `cd web && npm ci` | 122 packages from the lockfile, 0 vulnerabilities |
+| `npm test` (`vitest run`, in `web/`) | **13 files passed, 3 fork files skipped. 102 passed, 8 skipped.** New: `manual-v4.test.tsx` (receipt order and binding, blocks 49/50 and wrong rankings, wei conservation, visitors cannot cancel, release gates block the manual actions and sales); `manifest.test.ts` now rejects the V3 name, the V3 address and a swapped ABI; `tree-signature.test.ts` rejects the V3 signature for the V4 consumer |
+| `tsc -b` (typecheck, first step of `npm run build`) | Clean |
+| `npm run build` (in `web/`) | Passed. 8 immutable model assets verified. `imd-deployment.json` lists 79 assets (3,662,904 bytes, plus the V4 ABI). `release-inventory.json`: 80 files, source tree `3c2a96ab787204e2eb9cb6bca6bcb0609052f33e` (git tree of `web/`; equals `git rev-parse <commit>:web`), inventory `5941fb1703801735de8c14c742099af0e4c4af62dbba0db26c0e1b81bed0d24b`. Copied to the root `dist/` (identical to `web/dist`, `diff -r` clean) |
+| `node --test judging/aggregate/aggregate.test.mjs judging/protocol/protocol.test.mjs operator/check-goal.test.mjs` | 34 passed |
+| Export integrity (scratch script) | All 80 inventory files and 79 manifest assets match their SHA-256 and size; no unlisted file. `index.html` uses only `./` asset URLs |
+| `service/` tests | Not rerun: the service is unchanged by this patch |
+
+### Browser interaction check (scratch Playwright, headless Chromium with SwiftShader WebGL)
+
+The root `dist/` was served by a local static server. Requests to the four public RPC hosts in the manifest were answered by this machine's mainnet RPC, so the page read the real V4 contract. All other external requests were blocked (none were made). **41/41 passed:**
+
+- 390×844 and 1440×900: gift strip reads the V4 pool (0 ETH, 0/10,000, "Sales closed: judging pending"); at 390 "Hang an ornament" is on the first screen; **Buy is disabled and reads "Sales closed"**; the V4 fallback disclosure sits above Buy.
+- **Rules** at both widths: "ImdChristmasTreeV4 on Ethereum at block …", the full address `0xB17540eB2fB03Ef710107B5815162463Ff017C1f`, the deployment link "V4 deployment · block 26634923", Sales "Not opened", owner "(expected owner)", the 25/60/10/5 split, no horizontal overflow.
+- **Judging** at both widths: the pending phase, the V4 disclosure ("no public veto"), the 50/50 rehearsal receipt ("No gifts were awarded") kept separate from the live list ("None yet"), all 11 readiness checks listed, no horizontal overflow.
+- **Guide** (`#guide`, 390): status shows the checksummed V4 address and "Sales Closed", the "V4 only · owner fallback" section is present, no overflow.
+- No page errors, console errors or failed local files at any width.
+
+The first run found the address shown in lowercase (the manifest stores it lowercase) and only in shortened form under Rules. Both were fixed (see findings) and the check was rerun.
+
+### Design probe
+
+`node .imd/reads/skills/design-critic/scripts/taste.mjs --out test/scratch/taste --offline` on the final export (Playwright 1.65.2 from `web/node_modules`, its headless shell installed in a temp folder outside the repository): **16/16 passed** (render, layout, targets, contrast, casing, tracking, eyebrows, type-sizes, type-faces, glyphs, slogans, repetition, copy-budget, chrome, motion, share). Type sizes: 390 used 2 sizes in repeated use (13px, 15px, 17px once); 1440 used 3. The 390 screenshot shows the title, Guide, Connect, the camera bar, the tree, the gift strip and "Hang an ornament" / "Find" on the first screen. In offline mode the RPCs are blocked, so the strip read "Reading the gift pool from Ethereum…" in that shot.
+
+## Better Interface review (six domains) of the changed surfaces
+
+Read: the guide's contents, the `better-interface` workflow, and the core principles of accessibility, layout, writing, typography, colors and UI. Reviewed: the V4 disclosure (`ManualNotice`), the owner review card (`ManualReview`), the Rules lead and terms, the Guide's V4 section and status. Browser checks ran as described above; the owner review card itself only renders once a V4 Goal is bound, which has not happened, so it was reviewed from source and through `manual-v4.test.tsx`'s rendered markup, not on screen.
+
+| Domain | Finding | Fix |
+| --- | --- | --- |
+| Accessibility | `web/src/operator/ManualReview.tsx:102`: the error line had `role="alert"` but no class, so it rendered in body colour, not the danger colour used everywhere else | Now `className="note err"` |
+| Accessibility / UI | `web/src/operator/ManualReview.tsx:110`: the confirmation checkbox inherited the global `label` rule (column layout, 600 weight), putting the box above a bold sentence with a small hit area | `.manual .check` (`web/src/styles.css:336-337`): a row, 400 weight, 20px box, 44px minimum row height |
+| Layout | `web/src/operator/ManualReview.tsx:91`: wrapping was an inline `style`, and the card's children used browser default margins | `.manual` class (`web/src/styles.css:333-335`): grid with 8px gaps, margins reset, hashes wrap anywhere |
+| Typography | `web/src/styles.css:294`: `code` was `0.92em` (13.8px in 15px body), a size outside the 13/15/17/20/28 scale | `font-size: var(--fs-s)` and `overflow-wrap: anywhere` |
+| Writing / UI | `web/src/App.tsx:990` (Rules) showed no contract address, only a shortened one in the footer; the task asks to check the V4 address | Added a "Contract" row with the full address linked to Etherscan |
+| Writing | `web/src/ui/Guide.tsx:40` and the Rules row showed the address in lowercase | Both now use `getAddress` (EIP-55 checksum), matching the address as published |
+| Colors | The disclosure uses `.note.warn` (`--warn #ffd28a` on the dark panel), the same token as other pending states; the probe found all measured text at 4.5:1 or better | None needed |
+
+Remaining limitations:
+- The V4 disclosure paragraph (`web/src/operator/ManualReview.tsx:13-15`) is about 75 words. It is a required disclosure from the patch and is kept word for word; it pushes Buy lower inside the phone sheet, which scrolls.
+- The owner review card with a published proposal, and the owner-only buttons, were not seen on screen (no Goal is bound on V4).
+- Wallet connection and transactions were not exercised: sales are closed and no chain action is allowed.
+
+## Live site and publication
+
+Publishing is done by the IMD plane after this job: it pins the committed `dist/` to IPFS under `christmastree.identitymd.eth` (https://christmastree.imd.site/). This job ran no publish command, so it has no new CID. Before publication, the live `https://christmastree.imd.site/release-inventory.json` still carried the previous release (inventory `8cef2c47…4fc5`, source tree `9d3da9d0…0587`, 79 files). Compared with this export, 74 files are identical and 6 change: `abi/ImdChristmasTreeV4.json` (new), `assets/index-BG-nAF_R.css`, `assets/index-thTAu6yk.js`, `assets/vendor-J2pV5OGG.js`, `imd-deployment.json`, `index.html`. After publication, check each path in `dist/release-inventory.json` with `curl -s https://christmastree.imd.site/<path> | sha256sum`; the live `release-inventory.json` must have inventory `5941fb1703801735de8c14c742099af0e4c4af62dbba0db26c0e1b81bed0d24b`.
+
+# Validation, 14 December 2026
 
 Run on the build machine with Node 24.21.0 and npm 11.19.0. The verifier checks paths and bytes only. These results carry no independent authority.
 
