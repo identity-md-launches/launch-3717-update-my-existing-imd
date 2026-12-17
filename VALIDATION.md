@@ -1,3 +1,73 @@
+# Validation, 17 December 2026 (this revision: buying several ornaments at once)
+
+## Scope
+
+This is a frontend-only change. It adds the mobile cart (1 to 100 ornaments) and its checkout engine. There were no contract changes and no chain actions. V4 (`0xB17540eB2fB03Ef710107B5815162463Ff017C1f`), sales gating (`canDispatch`/`readyFor`), prices, referrals, claims, judging and the single Buy flow are unchanged. Single Buy is the "One ornament" mode and still renders `HangPanel` as before (`[data-testid=buy]` present in the browser run).
+
+New source: `web/src/cart/model.ts`, `web/src/cart/engine.ts`, `web/src/cart/CartPanel.tsx`, `web/src/swatches.ts`. Wiring is in `web/src/App.tsx` (mode switch, cart state, tree picking for a cart item, 3D preview) and new styles are in `web/src/styles.css` (the "cart" block at the end).
+
+## Commands and results (Node 24.21.0, npm 11.19.0)
+
+| Command (in `web/`) | Result |
+| --- | --- |
+| `npm ci` | passed, lockfile unchanged |
+| `npx tsc -b` (typecheck, also the first step of `npm run build`) | passed, no errors |
+| `npx vitest run` | 18 files passed, 3 skipped; 151 tests passed, 8 skipped (the skipped ones are the `IMD_FORK` suites, which need anvil and a mainnet fork; not run) |
+| `npm run build` | passed; root `dist/` refreshed |
+
+### What the new tests cover (`tests/cart.test.ts`, `tests/cart-ui.test.tsx`)
+
+They run against a simulated V4 contract and wallet. The simulation enforces exact price, free slot and the 280-byte wish limit, credits a referrer only when it owns an ornament, keeps batches all-or-nothing, and implements `wallet_getCapabilities`, `wallet_sendCalls` and `wallet_getCallsStatus`.
+
+- **100 items**: 100 distinct free branches avoiding occupied and reserved slots. 10 atomic groups of 10. All 100 bought, each call with the exact price of its kind and the referrer, colours encoded per item, progress persisted as confirmed. The UI test fills 100 rows from the preset.
+- **Capability**: atomic only for `"supported"`; `"ready"`, `"unsupported"` and a throwing wallet all mean single purchases. A 5-item run in single mode sends 5 transactions and 0 batches.
+- **Rejection**: a rejected group 2 stops the run with groups 1–3 as confirmed/rejected/ready. Nothing more is sent, and every recheck is blocked until the visitor explicitly reviews again; then the run completes with 30 distinct slots and no duplicates.
+- **Races**: a slot taken between planning and sending gets a proposed free replacement that must be accepted, is re-simulated, and is bought on the new slot. A slot already holding the buyer's ornament is dropped, never bought twice. Account change, chain change and sales closing each block the group.
+- **Referrals**: a referrer that becomes eligible between groups is reported as a change. Self-referral is never eligible.
+- **Reload**: a reload mid-send (wallet never answered) restores "sending", refuses to send again, resolves to "unknown" from events, and blocks later groups. If events then show the purchases, the group becomes confirmed. "Mark as not sent" works only when the chain shows none of it. The UI test restores a persisted run showing Confirmed / Sent and "1 of 2", with no review or replan button while a group is in flight.
+- **Failures**: a reverted batch (status 500) stops the run and puts all 15 items back. A wallet "confirmed" (200) with a missing purchase event stops the run as failed, with only the unbought slot returned.
+- **Model**: presets, clamping, grow/shrink keeping items, nearly full tree, shuffle one or all, UTF-8 byte validation (140 × "é" = 280 bytes passes, 141 fails), bulk fill (all, or only empty wishes), totals, and persistence that drops corrupt entries.
+- **Bug found and fixed by these tests**: a corrupt stored item with a duplicate id shadowed the valid one (`web/src/cart/model.ts:134`). Ids are now deduplicated only after validation.
+
+### Browser interaction check (scratch Playwright, headless Chromium shell, export served from `dist/`)
+
+The run used the site's own labelled fixture view (`?fixture=0`: no chain reads, no wallet, writes off). Chromium's missing system libraries were unpacked into a temp folder outside the repository.
+
+- **390×844**: open the sheet, then "Several". Preset 25 gave 25 rows; preset 100 gave 100 rows with 100 distinct slots. Item 3 was set to Star with a new wish, and Preview put the star on its branch with the camera flown to it (screenshot). Bulk fill of the wish kept item 3 a Star (total 0.119 ETH = 99 × 0.001 + 0.020). "Plan purchase" read "Sales closed" and was disabled. There was no document horizontal scroll and 0 elements overflowed their box. After a reload the dock read "Continue: 100 ornaments" and the cart came back with 100 items in "Several" mode. "One ornament" still shows single Buy. 0 console errors, page errors or failed local requests.
+- **1440×900**: the same steps through bulk fill, totals and the overflow check passed with the same results. Then the headless renderer crashed taking the screenshot (software WebGL at desktop size in this sandbox), so the 1440 cart screenshot, reload and console checks were not completed at 1440.
+- **Not performed**: a real wallet (MetaMask, Coinbase Smart Wallet or Rabby) against mainnet. Sales are closed onchain, so `eth_estimateGas` for `buy` reverts with `NotOpen`, and no actual `wallet_sendCalls` or single purchase could run. The checkout paths are covered only by the simulated wallet and chain above. Text glyphs do not render in this sandbox's screenshots because no system fonts are installed (boxes and layout render). Wording was checked in the DOM, not visually.
+
+### Design probe
+
+`node .imd/reads/skills/design-critic/scripts/taste.mjs --out test/scratch/taste` (Playwright from `web/node_modules`) on the final export: **16/16 passed**: render, layout (no horizontal scroll at 320/390/1440), targets, contrast, casing, tracking, eyebrows, type-sizes (2 at 390), type-faces (1 family, 2 weights), glyphs, slogans, repetition, copy-budget (0 prose words on the first screen at 390), chrome, motion and share (title, favicon, description, og:title, og:image). The 390 screenshot shows the tree, Connect, the gift strip and the "Hang an ornament" main action on the first screen. The probe measures the closed first screen, not the open cart.
+
+## Better Interface review of the cart (six domains)
+
+Coverage: source review of everything new, plus the DOM and browser checks above at 390 and 1440. Contrast was not measured on the open cart; the probe measured only the first screen. The cart reuses the existing tokens (`--gold` on `#1a1203`, `--muted`, `--ok`, `--warn`, `--danger` on `--surface-2`), which earlier revisions checked.
+
+- **Accessibility**
+  - *Finding, fixed*: every invalid cart item was a `role="alert"`, so a 100-item preset with an empty wish would announce 100 alerts at once. Now each is a plain `.note.err` linked to its row with `aria-describedby` (`web/src/cart/CartPanel.tsx:230`, `web/src/cart/CartPanel.tsx:224`), and the count is summarised once in the `role=status` plan line (`web/src/cart/CartPanel.tsx:262`).
+  - Rows are native buttons with `aria-expanded`/`aria-controls`. The mode switch and presets use `aria-pressed` (`web/src/App.tsx:567`). All controls are at least 44px, with checkbox rows 44px high (`web/src/styles.css:388`). Group status is given in words as well as colour (`web/src/cart/CartPanel.tsx:30`, `web/src/styles.css:393`).
+- **Layout**
+  - One column: count, bulk (collapsed), items, totals, then the action.
+  - *Finding, fixed*: six presets at 320 are cramped, so they become 3 columns at 360px or narrower (`web/src/styles.css:401`).
+  - Long wishes are ellipsised in rows (`web/src/styles.css:383`) and shown in full in the editor.
+- **Writing**
+  - Buttons start with a verb ("Plan purchase of N ornaments", "Accept changes", "Confirm in wallet", "Put unbought items back in the cart"). Errors say how to fix and sit next to the item.
+  - The risk line says plainly what partial completion means (`web/src/cart/CartPanel.tsx:258`).
+- **Typography**: no new sizes or weights (13/15 px, 400/600). Counts, ETH and gas use tabular numbers. Inputs stay at 16px.
+- **Colours**: the existing palette only. Selected states use the established gold (`web/src/styles.css:367`).
+- **UI**
+  - *Finding, fixed*: bulk fill defaulted to overwriting type and colour, silently erasing per-item edits (seen in the browser run: the Star became a Bauble). It now defaults to the wish only (`web/src/cart/CartPanel.tsx:349`).
+  - The capability decision is shown (`web/src/cart/engine.ts:78`), with one primary action at a time.
+
+## Limitations
+
+- The wallet limits are conservative constants (10 calls, 12M gas, 25% margin). Wallets do not report these through `wallet_getCapabilities`, so a wallet with a lower limit would reject the batch. That counts as an error: the run stops and nothing is retried.
+- The tree previews one cart item at a time (the one being edited or previewed), not all 100 at once.
+- Resolving a lost group scans `OrnamentBought` logs from the block saved at sending. A public RPC that limits `eth_getLogs` ranges could make that scan fail after a very long absence. The group then stays "unknown", and "Check again" can be pressed later.
+- No live wallet test was possible while sales are closed (see above).
+
 # Validation, 17 December 2026 (this revision: V4 phased launch)
 
 Run on the build machine with Node 24.24.0 (official linux-x64 tarball, SHASUMS256 checked, kept outside the repository) and npm 11.21.3. The verifier checks paths and bytes only. These results carry no independent authority.

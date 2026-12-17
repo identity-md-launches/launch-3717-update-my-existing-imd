@@ -20,6 +20,11 @@ import { OrnamentIcon } from "./ui/OrnamentIcon";
 import { cacheKey, EarningsTracker, localStore, type EarningsState } from "./referrals";
 import { loadDraft, referralLink, saveDraft, syncRefInUrl, type Draft } from "./ui/draft";
 import { placementState, randomFreeSlot, type PlacementState } from "./ui/placement";
+import { CartPanel } from "./cart/CartPanel";
+import { loadCart, saveCart, type Cart, type CartItem } from "./cart/model";
+import { loadRun, runBusy, type Run } from "./cart/engine";
+
+const MODE_KEY = "imd-tree-hang-mode-v1";
 
 type Tab = "hang" | "find" | "wishes" | "refer" | "account" | "rules" | "judging" | "setup" | "export" | "operator";
 const TAB_TITLES: Record<Tab, string> = { hang: "Hang an ornament", find: "Find an ornament", wishes: "Paid wishes", refer: "Your referral link", account: "Your balances", rules: "Rules and public data", judging: "Judging status", setup: "Owner controls", export: "Export wishes", operator: "Operator review" };
@@ -52,7 +57,8 @@ function fixtureTree(n: number): TreeState {
   };
 }
 const VIEWS: [ViewName, string][] = [["front", "Front"], ["side", "Side"], ["rear", "Rear"], ["close", "Close"]];
-export const SWATCHES: [string, string][] = [["#c8102e", "Red"], ["#e9b949", "Gold"], ["#f5f1e6", "Ivory"], ["#1f8a5f", "Emerald"], ["#4f9b3a", "Frog green"], ["#1f5fbf", "Blue"], ["#9fd3ff", "Ice"], ["#7b2cbf", "Plum"]];
+import { SWATCHES } from "./swatches";
+export { SWATCHES };
 
 export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   const client = useMemo<PublicClient>(() => makePublicClient(rt), [rt]);
@@ -91,6 +97,15 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   const removeRef = useCallback(() => { setDraftState((d) => ({ ...d, ref: "" })); setRefEdit(""); }, []);
   const setDraft = useCallback((patch: Partial<Draft>) => setDraftState((d) => ({ ...d, ...patch })), []);
   useEffect(() => { saveDraft(draft); }, [draft]);
+  // several ornaments at once: the cart (localStorage) and its purchase progress (localStorage, resumed on reload)
+  const [hangMode, setHangModeState] = useState<"one" | "cart">(() => { try { return sessionStorage.getItem(MODE_KEY) === "cart" || runBusy(loadRun()) ? "cart" : "one"; } catch { return "one"; } });
+  const setHangMode = (m: "one" | "cart") => { setHangModeState(m); try { sessionStorage.setItem(MODE_KEY, m); } catch { /* memory only */ } };
+  const [cart, setCart] = useState<Cart>(() => loadCart());
+  useEffect(() => { saveCart(cart); }, [cart]);
+  const [cartRun, setCartRun] = useState<Run | null>(() => loadRun());
+  const [cartPreview, setCartPreview] = useState<CartItem | null>(null);
+  /** The cart item a tree pick is for; null when picking the single draft's branch. */
+  const pickFor = useRef<string | null>(null);
   useEffect(() => { if (!FIXTURE) syncRefInUrl(draft.ref); }, [draft.ref]);
   // phones open with the tree visible and the panel collapsed; wider screens open the side panel
   const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches);
@@ -151,6 +166,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   }, [focusTarget]);
 
   function finishPicking() {
+    pickFor.current = null;
     setPicking(false); setPickMsg("");
     if (reopenAfterPick.current) { reopenAfterPick.current = false; setOpen(true); }
     focusNext("branch");
@@ -160,11 +176,23 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   /** A branch chosen on the tree or in the chooser: only a free one becomes the draft, then the camera frames it. */
   function pickBranch(slot: number) {
     if (scene.current?.isSold(slot) || occupiedRef.current.has(slot)) { setPickMsg(`Slot ${slot} is taken. Choose a gold marker.`); return; }
+    const forItem = pickFor.current;
+    if (forItem) {
+      if (cartRef.current.items.some((i) => i.id !== forItem && i.slot === slot)) { setPickMsg(`Slot ${slot} is already in your cart. Choose another gold marker.`); return; }
+      pickFor.current = null; setChoices(null);
+      setCart((c) => ({ ...c, items: c.items.map((i) => (i.id === forItem ? { ...i, slot } : i)) }));
+      setCartPreview((p) => (p && p.id === forItem ? { ...p, slot } : p));
+      setSelected(slot); pendingFocus.current = slot; setFrameReq((n) => n + 1);
+      finishPicking();
+      return;
+    }
     setChoices(null);
     setDraftState((d) => ({ ...d, slot })); setSelected(slot);
     pendingFocus.current = slot; setFrameReq((n) => n + 1);
     finishPicking();
   }
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
   const pickBranchRef = useRef(pickBranch);
   pickBranchRef.current = pickBranch;
   /** A confirmed ornament tapped on the tree: show its details (opening the phone sheet) and frame it above the sheet. */
@@ -459,9 +487,15 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
 
   // the 3D preview: the chosen kind and colour on the chosen free branch, or on the suggested one while it awaits confirmation
   const previewSlot = draft.slot != null && !draftTaken ? draft.slot : suggestion?.slot ?? null;
+  const cartMode = tab === "hang" && hangMode === "cart";
   useEffect(() => {
-    scene.current?.setPreview(previewSlot, draft.kind, hexToColor(draft.color));
-  }, [previewSlot, draft.kind, draft.color, slots]);
+    if (cartMode) scene.current?.setPreview(cartPreview?.slot ?? null, cartPreview?.kind ?? 1, hexToColor(cartPreview?.color ?? "#c8102e"));
+    else scene.current?.setPreview(previewSlot, draft.kind, hexToColor(draft.color));
+  }, [cartMode, cartPreview, previewSlot, draft.kind, draft.color, slots]);
+  const previewCartItem = useCallback((it: CartItem | null) => {
+    setCartPreview(it);
+    if (it) { setSelected(it.slot); pendingFocus.current = it.slot; setFrameReq((n) => n + 1); }
+  }, []);
 
   const visitorTabs: [Tab, string][] = [["hang", "Hang"], ["find", "Find"], ["wishes", "Wishes"], ["refer", "Refer"], ["account", "Account"]];
   const toolTabs: [Tab, string][] = [["judging", "Judging"], ["rules", "Rules & data"], ["export", "Export"], ["operator", "Operator"], ...(isOwner ? [["setup", "Owner"]] as [Tab, string][] : [])];
@@ -530,7 +564,15 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
         {sel && <SelectedCard o={sel} rt={rt} onClose={() => setSelected(null)} />}
         {tx && <TxStatus tx={tx} rt={rt} onClose={() => setTx(null)} busy={busy} client={client} />}
 
-        {tab === "hang" && <HangPanel rt={rt} tree={tree} slots={slots} ready={ready} isConnected={isConnected} wrongChain={wrongChain} slotVerified={slotVerified}
+        {tab === "hang" && <div className="mode-switch" role="group" aria-label="How many ornaments" data-testid="hang-mode">
+          <button className={hangMode === "one" ? "seg on" : "seg"} aria-pressed={hangMode === "one"} onClick={() => setHangMode("one")} data-testid="mode-one">One ornament</button>
+          <button className={hangMode === "cart" ? "seg on" : "seg"} aria-pressed={hangMode === "cart"} onClick={() => setHangMode("cart")} data-testid="mode-cart">Several{cart.items.length ? ` (${cart.items.length})` : ""}</button>
+        </div>}
+        {cartMode && <CartPanel rt={rt} client={client} wallet={wallet ?? undefined} tree={tree} fixture={FIXTURE} ready={ready} isConnected={!FIXTURE && isConnected} wrongChain={wrongChain}
+          address={address} busy={busy} occupied={occupied} reserved={[draft.slot]} placementReady={placementReady} cart={cart} setCart={setCart} run={cartRun} setRun={setCartRun}
+          template={{ kind: draft.kind, color: draft.color, wish: draft.wish }} referrer={draft.ref} refOk={refEdit === draft.ref && (draft.ref === "" || validAddress(draft.ref))}
+          preview={previewCartItem} choose={(id) => { startPicking(); pickFor.current = id; }} picking={picking} onBought={() => void refreshLatest.current(true)} />}
+        {tab === "hang" && !cartMode && <HangPanel rt={rt} tree={tree} slots={slots} ready={ready} isConnected={isConnected} wrongChain={wrongChain} slotVerified={slotVerified}
           draft={draft} setDraft={setDraft} taken={draftTaken} startPicking={startPicking} picking={picking} focus={(n) => { setSelected(n); scene.current?.focusSlot(n); }}
           placement={placement} shuffle={shuffle} acceptSuggestion={acceptSuggestion} onTaken={markTaken}
           refCheck={refCheck} setRefCheck={setRefCheck} retryRef={retryRef} refEdit={refEdit} setRefEdit={setRefEdit} removeRef={removeRef} badRef={badRef} busy={busy} address={address} client={client} run={run}
@@ -561,7 +603,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
         <GiftStrip state={{ tree, error: publicError, lastOk, fixture: FIXTURE, allowed: purchasesAllowed(rt.manifest.release,tree) }} onRetry={() => void refresh(true)} chainName={rt.chain.name} />
         {!open && <div className="dock-actions">
           <button ref={openBtnRef} className="btn btn-primary" aria-controls="panel" aria-expanded={false} onClick={() => openPanel("hang")} data-testid="open-panel">
-            {draft.slot != null ? `Continue: slot ${draft.slot}` : "Hang an ornament"}
+            {hangMode === "cart" && cart.items.length ? `Continue: ${cart.items.length} ornaments` : draft.slot != null ? `Continue: slot ${draft.slot}` : "Hang an ornament"}
           </button>
           <button className="btn" aria-controls="panel" aria-expanded={false} onClick={() => openPanel(tab === "hang" ? "find" : tab)}>{tab === "hang" ? "Find" : TAB_TITLES[tab].split(" ")[0]}</button>
         </div>}

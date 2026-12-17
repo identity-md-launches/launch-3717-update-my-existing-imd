@@ -6,6 +6,18 @@ Site: <https://christmastree.imd.site/>. Contract: [`0xB17540eB2fB03Ef710107B581
 
 **Sales are closed until the owner signs two separate transactions, and the payout flow is not ready.** 3 of 11 readiness checks are verified for V4 (contract, Goal body, rehearsal Goal). The other 8 are checked live after the cutoff. Open items include distinct live judges, judge provenance, an authenticated void, a V4-bound Oracle panel, panel separation, signer continuity, service hosting and the owner's on-chain judging terms. See [docs/owner/OWNER.md](docs/owner/OWNER.md). Nothing in this repository opens sales: only the owner's own signed `openSales` does.
 
+## This revision (2026-12-17): buy several ornaments at once
+
+Hang now has a **One ornament / Several** switch. Single Buy, V4, sales gating, prices, referrals, claims and judging are unchanged.
+
+- **Cart**: 1 to 100 ornaments, with presets 1/5/10/25/50/100 or a typed number. Each new item gets its own random free branch from confirmed onchain occupancy. It never reuses a taken branch, another cart item's branch or the single draft's branch. Per item you can set the type, colour and wish (1 to 280 UTF-8 bytes), Shuffle, Choose on tree, Preview (the 3D ornament on its branch, with the camera flown to it) or Remove. "Fill all items at once" sets the wish (and optionally the type and colour) on every item. The cart is kept in localStorage.
+- **Checkout** (`web/src/cart/engine.ts`): direct `buy(slot, kind, color, wish, referrer)` calls to V4 from the connected buyer. Each call sends the exact price of its type and carries the referrer. There is no router, no helper contract and no account upgrade.
+  1. The site asks `wallet_getCapabilities` for chain 1. Only `atomic.status == "supported"` uses EIP-5792 `wallet_sendCalls` with `atomicRequired: true`. `"ready"` (the wallet would upgrade the account first), `"unsupported"`, no answer or an error gives explicit single purchases, one wallet confirmation each.
+  2. Every purchase is simulated with `eth_estimateGas` from the buyer with its exact ETH. A 25% margin is added, and purchases are packed into groups of at most 10 calls and 12,000,000 gas (under the 16,777,216 per-transaction cap). The page shows totals, gas, the fee cap, the groups and the partial completion risk.
+  3. Before each group, the site checks again: same account and chain, sales still open for this release (`readTree` + `canDispatch`), every slot still free (a taken one gets a proposed free branch; one already yours is dropped), and the referrer's eligibility. Any change must be accepted, and then the group itself is confirmed. A final recheck runs right before the wallet prompt.
+  4. Progress is saved before the wallet is asked, so a reload never sends a group twice. Sent groups are tracked with `wallet_getCallsStatus` (batches) or the receipt (single purchases). A group counts as confirmed only when every one of its slots has an `OrnamentBought` event from this buyer. A group lost mid-send is resolved from those events; it can be marked "not sent" only after the chain shows none of it. Rejections, reverts, partial results and missing events stop the run. Nothing is retried automatically; "Put unbought items back in the cart" starts again only from what was not bought.
+- Sales are still closed onchain, so on the live site the cart can be built and previewed but "Plan purchase" reads "Sales closed".
+
 ## This revision (2026-12-17): V4 phased launch
 
 The pinned patch `https://the-imd-daily.duckdns.org/tree-v4-launch/upgrade.patch` was applied to revision `4d2ee86d5ac004b2dd678562f78ece14dfd197f5`. Its SHA-256 was checked before `git apply --check` and `git apply`: `1164ea2175657ccee65caa56247e3f35da3ab0e5fec59ae6c36f71834e2fa782`, a match. Website only. The contract stays ImdChristmasTreeV4 `0xB17540eB2fB03Ef710107B5815162463Ff017C1f`. No agent signed, sent or opened anything.
@@ -90,6 +102,14 @@ npm test
 Commit `dist/` with every source change. `npm run build` runs `tsc -b` (the typecheck) first, so a type error fails the build.
 
 To preview the committed export without Vite, serve the repository-root `dist/` from any static server, for example `python3 -m http.server 4190 --directory dist`. All asset URLs are relative (`base: "./"`), so it also works under a gateway subpath.
+
+### Results of this revision (2026-12-17, cart; Node 24.21.0, npm 11.19.0)
+
+- `cd web && npm ci`: installed from the committed lockfile (no dependency changes).
+- `npm run typecheck` (`tsc -b`): passed, no errors.
+- `npm test` (`vitest run`): 18 files passed, 3 skipped (the fork suites need a local mainnet fork); 151 tests passed, 8 skipped. The new suites are `tests/cart.test.ts` (25) and `tests/cart-ui.test.tsx` (5).
+- `npm run build`: passed. Root `dist/` refreshed (`assets/index-*.js`, `assets/index-*.css`, `index.html`, `imd-deployment.json`, `release-inventory.json`).
+- Design probe and browser checks: see VALIDATION.md (16/16 probe checks; cart interactions checked in headless Chromium at 390 and 1440).
 
 ### Results of this revision (2026-12-16, Node 24.22.1, npm 11.19.1)
 

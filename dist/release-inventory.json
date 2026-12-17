@@ -1,14 +1,14 @@
 {
  "schema": "imd-tree-release-inventory-v1",
- "sourceRevision": "15887a54344d704b08a11d85d160ce098b5ddd1f",
+ "sourceRevision": "9b19deaa3edaefacb609e3b0c3d37dc9fa66b649",
  "sourceRevisionKind": "git tree ID of web/ (check: git rev-parse <commit>:web)",
  "sourceTrees": {
-  "web": "15887a54344d704b08a11d85d160ce098b5ddd1f",
+  "web": "9b19deaa3edaefacb609e3b0c3d37dc9fa66b649",
   "judging": "d874e11500f78af89ee6aa29b8d32830d37da96d",
   "service": "702378b0f32771e9ad2f7a442ef979ae1badd754",
   "contracts": "71faa9b5f337e6001db93ac7a351ed92d04114bc"
  },
- "generatedAt": "2026-12-17T11:07:48.973Z",
+ "generatedAt": "2026-12-17T13:16:45.700Z",
  "files": [
   {
    "path": "abi/ImdChristmasTreeV3.json",
@@ -21,14 +21,14 @@
    "bytes": 32120
   },
   {
-   "path": "assets/index-CoMBV2zN.js",
-   "sha256": "b7f6837dec7f0067c828f17e9d05444f605df235394feeffbf3a2a1bf661f431",
-   "bytes": 284831
+   "path": "assets/index-DNXiUKYH.js",
+   "sha256": "917ded77163bd264a4054eea2954d4c222666f3fc37b753c1d7569830ad3d1cf",
+   "bytes": 318087
   },
   {
-   "path": "assets/index-JUoGlo23.css",
-   "sha256": "b2fc598e2b43592cab6f048dc97ddb0f5ab9b39bb0659f1a95f5c26cffd8d098",
-   "bytes": 22154
+   "path": "assets/index-DQEG-AHC.css",
+   "sha256": "ad192cb895c9f830b36d1d3d6c460a41b83d285aaa8c4d9b1eab6c3bd0ced28a",
+   "bytes": 24775
   },
   {
    "path": "assets/rolldown-runtime-BLXQ4ufn.js",
@@ -317,12 +317,12 @@
   },
   {
    "path": "imd-deployment.json",
-   "sha256": "c588fb20f658bf5c599edc724af1ca137498e57c07ccf64ee0eecec1013fd4cc",
+   "sha256": "7644e7ab9c07c0394b328d62274ea4b710d2464bbeeee2fff0fa0b948afe3a73",
    "bytes": 20238
   },
   {
    "path": "index.html",
-   "sha256": "81d8e47f55a8a0526ef55a35e9464b924177c9dbdb03e552ff62e96b633202de",
+   "sha256": "71a5991a3aec98333f9746e3d718bd51df78b4a799bdcd0a211b201076f505c3",
    "bytes": 1996
   },
   {
@@ -411,5 +411,5 @@
    "bytes": 568918
   }
  ],
- "inventorySha256": "85d0f37080f1b7a8d48b85ae96218832104a84fbe09a0bff18027b0f9eca4473"
+ "inventorySha256": "aa3aa42c01e07db680268e4b63bfb2d8c3dffa138da92769022caeafb167f3f8"
 }
