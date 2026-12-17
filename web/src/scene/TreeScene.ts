@@ -77,6 +77,8 @@ export class TreeScene {
   private markers: THREE.InstancedMesh | null = null;
   /** The unbought ornament being previewed: the same geometry and material path as a confirmed one. */
   private preview: THREE.InstancedMesh | null = null;
+  /** Slot, kind and colour (0xRRGGBB) the preview shows, for the placement checks. */
+  private previewState: { slot: number; kind: number; color: number } | null = null;
   /** LOD0 woody geometry (stem and branches, the glTF "Trunk" mesh) used to hide slots behind wood. */
   private wood: THREE.Mesh | null = null;
   private woodRay = new THREE.Raycaster();
@@ -380,7 +382,9 @@ export class TreeScene {
       this.preview.dispose();
       this.preview = null;
     }
+    this.previewState = null;
     if (slot == null || !this.slots) return;
+    this.previewState = { slot, kind, color };
     const r = this.slots.slots[slot];
     // one instance of the confirmed kind's near geometry and material, slightly lit so it reads as a preview
     const [near, far] = kindGeometries(kind);
@@ -677,6 +681,8 @@ export class TreeScene {
       get reducedMotion() { return scene.reducedMotion; },
       pickScreenAt: (x: number, y: number, touch = false) => scene.pickScreenAt(x, y, touch),
       previewInfo: () => scene.previewInfo(),
+      get preview() { return scene.previewState ? { ...scene.previewState } : null; },
+      get focusedSlot() { return scene.focused ? scene.focusedSlot : null; },
       hiddenByWood: (slot: number) => (scene.slots ? scene.hiddenByWood(scene.slots.slots[slot]) : null),
     });
   }

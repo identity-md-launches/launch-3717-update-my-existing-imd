@@ -19,6 +19,7 @@ import { SerialRead } from "./serial";
 import { OrnamentIcon } from "./ui/OrnamentIcon";
 import { cacheKey, EarningsTracker, localStore, type EarningsState } from "./referrals";
 import { loadDraft, referralLink, saveDraft, syncRefInUrl, type Draft } from "./ui/draft";
+import { placementState, randomFreeSlot, type PlacementState } from "./ui/placement";
 
 type Tab = "hang" | "find" | "wishes" | "refer" | "account" | "rules" | "judging" | "setup" | "export" | "operator";
 const TAB_TITLES: Record<Tab, string> = { hang: "Hang an ornament", find: "Find an ornament", wishes: "Paid wishes", refer: "Your referral link", account: "Your balances", rules: "Rules and public data", judging: "Judging status", setup: "Owner controls", export: "Export wishes", operator: "Operator review" };
@@ -94,6 +95,10 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   // phones open with the tree visible and the panel collapsed; wider screens open the side panel
   const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches);
   const [open, setOpen] = useState(() => !matchMedia(NARROW).matches);
+  /** Set when the visitor starts decorating (opens Hang): the next render with chain data places the draft on a free branch. */
+  const startWanted = useRef(open);
+  const [startReq, setStartReq] = useState(0);
+  const requestStart = useCallback(() => { startWanted.current = true; setStartReq((n) => n + 1); }, []);
   const [picking, setPicking] = useState(false);
   const pickingRef = useRef(false);
   pickingRef.current = picking;
@@ -125,9 +130,11 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
 
   const openPanel = useCallback((t?: Tab) => {
     if (t) setTab(t);
+    if (t === "hang") requestStart();
     setOpen(true);
     requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
-  }, []);
+  }, [requestStart]);
+  const selectTab = (t: Tab) => { setTab(t); if (t === "hang") requestStart(); };
   const closePanel = useCallback(() => {
     setOpen(false);
     requestAnimationFrame(() => openBtnRef.current?.focus({ preventScroll: true }));
@@ -152,7 +159,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   finishRef.current = finishPicking;
   /** A branch chosen on the tree or in the chooser: only a free one becomes the draft, then the camera frames it. */
   function pickBranch(slot: number) {
-    if (scene.current?.isSold(slot) || bySlotRef.current.has(slot)) { setPickMsg(`Slot ${slot} is taken. Choose a gold marker.`); return; }
+    if (scene.current?.isSold(slot) || occupiedRef.current.has(slot)) { setPickMsg(`Slot ${slot} is taken. Choose a gold marker.`); return; }
     setChoices(null);
     setDraftState((d) => ({ ...d, slot })); setSelected(slot);
     pendingFocus.current = slot; setFrameReq((n) => n + 1);
@@ -346,8 +353,60 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   }, [client, rt, track]);
 
   const bySlot = useMemo(() => new Map((tree?.ornaments ?? []).map((o) => [o.slot, o])), [tree]);
-  const bySlotRef = useRef(bySlot);
-  bySlotRef.current = bySlot;
+
+  // ---------- automatic placement, from confirmed onchain occupancy ----------
+  /** Slots the purchase-time recheck found taken before the next confirmed snapshot lists them. */
+  const [extraTaken, setExtraTaken] = useState<ReadonlySet<number>>(() => new Set());
+  const occupied = useMemo(() => new Set<number>([...bySlot.keys(), ...extraTaken]), [bySlot, extraTaken]);
+  const occupiedRef = useRef(occupied);
+  occupiedRef.current = occupied;
+  const placementReady = !!tree && !!slots;
+  /** A free branch offered in place of a taken one. It becomes the draft only when the visitor confirms it. */
+  const [suggestion, setSuggestion] = useState<{ from: number; slot: number } | null>(null);
+  /** Make a free slot the draft's branch and fly the camera to it (into the space above the sheet on phones). */
+  const placeAt = useCallback((slot: number) => {
+    setDraftState((d) => ({ ...d, slot })); setSelected(slot); setChoices(null);
+    pendingFocus.current = slot; setFrameReq((n) => n + 1);
+  }, []);
+  const shuffle = () => {
+    if (!placementReady) return;
+    const next = randomFreeSlot(occupied, { exclude: [draft.slot, suggestion?.slot] }) ?? randomFreeSlot(occupied);
+    if (next == null) return;
+    setSuggestion(null); placeAt(next);
+  };
+  const acceptSuggestion = () => {
+    if (!suggestion || occupied.has(suggestion.slot)) return;
+    const next = suggestion.slot;
+    setSuggestion(null); placeAt(next);
+  };
+  const markTaken = useCallback((slot: number) => {
+    setExtraTaken((s) => new Set(s).add(slot));
+    void refreshLatest.current(true);
+  }, []);
+  // starting to decorate: keep a free draft branch (and frame it), or pick a random free one
+  useEffect(() => {
+    if (!startWanted.current || !open || tab !== "hang" || !placementReady || picking) return;
+    startWanted.current = false;
+    const slot = draft.slot;
+    if (slot == null) { const next = randomFreeSlot(occupiedRef.current); if (next != null) placeAt(next); }
+    else if (!occupiedRef.current.has(slot)) { setSelected(slot); pendingFocus.current = slot; setFrameReq((n) => n + 1); }
+  }, [startReq, open, tab, placementReady, picking, draft.slot, placeAt]);
+  const draftTaken = draft.slot != null && occupied.has(draft.slot);
+  // a taken draft branch gets one suggested free branch; a new suggestion only when that one is taken too
+  useEffect(() => {
+    if (!draftTaken || draft.slot == null || !placementReady) { setSuggestion(null); return; }
+    const from = draft.slot;
+    setSuggestion((cur) => {
+      if (cur && cur.from === from && !occupied.has(cur.slot)) return cur;
+      const next = randomFreeSlot(occupied, { exclude: [from] });
+      return next == null ? null : { from, slot: next };
+    });
+  }, [draftTaken, draft.slot, occupied, placementReady]);
+  useEffect(() => {
+    if (suggestion == null) return;
+    pendingFocus.current = suggestion.slot; setFrameReq((n) => n + 1);
+  }, [suggestion?.slot]);
+  const placement: PlacementState = placementState({ ready: placementReady, slot: draft.slot, occupied, suggestion: suggestion && suggestion.from === draft.slot ? suggestion.slot : null });
   const busy = txLock.current || (tx != null && ["simulating", "signing", "pending", "replaced"].includes(tx.phase));
 
   const run = async (req: TxRequest) => {
@@ -398,11 +457,11 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   const go = (slot: number) => { setChoices(null); setSelected(slot); pendingFocus.current = slot; setFrameReq((n) => n + 1); focusNext("selected"); };
   useEffect(() => { scene.current?.focusSlot(selected, false); }, [selected]);
 
-  // the 3D preview: the chosen kind and colour on the chosen free branch
-  const draftTaken = draft.slot != null && bySlot.has(draft.slot);
+  // the 3D preview: the chosen kind and colour on the chosen free branch, or on the suggested one while it awaits confirmation
+  const previewSlot = draft.slot != null && !draftTaken ? draft.slot : suggestion?.slot ?? null;
   useEffect(() => {
-    scene.current?.setPreview(draft.slot != null && !draftTaken ? draft.slot : null, draft.kind, hexToColor(draft.color));
-  }, [draft.slot, draft.kind, draft.color, draftTaken, slots]);
+    scene.current?.setPreview(previewSlot, draft.kind, hexToColor(draft.color));
+  }, [previewSlot, draft.kind, draft.color, slots]);
 
   const visitorTabs: [Tab, string][] = [["hang", "Hang"], ["find", "Find"], ["wishes", "Wishes"], ["refer", "Refer"], ["account", "Account"]];
   const toolTabs: [Tab, string][] = [["judging", "Judging"], ["rules", "Rules & data"], ["export", "Export"], ["operator", "Operator"], ...(isOwner ? [["setup", "Owner"]] as [Tab, string][] : [])];
@@ -443,13 +502,13 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
         </span>
       </div>}
 
-      <section className="panel" id="panel" ref={panelEl} aria-labelledby="panel-title" hidden={!open} data-testid="panel">
+      <section className={tab === "hang" ? "panel placing" : "panel"} id="panel" ref={panelEl} aria-labelledby="panel-title" hidden={!open} data-testid="panel">
         <div className="panel-head">
           <h2 id="panel-title" ref={headingRef} tabIndex={-1}>{TAB_TITLES[tab]}</h2>
           <button className="x" aria-label="Close the panel" aria-controls="panel" aria-expanded={open} onClick={closePanel} data-testid="close-panel">×</button>
         </div>
         <nav className="tabs" aria-label="Visitor sections">
-          {visitorTabs.map(([id, label]) => <button key={id} className={tab === id ? "tab on" : "tab"} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{label}</button>)}
+          {visitorTabs.map(([id, label]) => <button key={id} className={tab === id ? "tab on" : "tab"} aria-current={tab === id ? "page" : undefined} onClick={() => selectTab(id)}>{label}</button>)}
         </nav>
         {publicError && (!tree || tab !== "wishes") && <p className="note err" role="alert" data-testid="public-stale">{tree && !FIXTURE
           ? <>Stale: the latest mainnet read failed ({publicError}). Everything below is an older snapshot from block {tree.blockNumber.toString()} ({formatUtc(tree.blockTime)}), not current.</>
@@ -473,6 +532,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
 
         {tab === "hang" && <HangPanel rt={rt} tree={tree} slots={slots} ready={ready} isConnected={isConnected} wrongChain={wrongChain} slotVerified={slotVerified}
           draft={draft} setDraft={setDraft} taken={draftTaken} startPicking={startPicking} picking={picking} focus={(n) => { setSelected(n); scene.current?.focusSlot(n); }}
+          placement={placement} shuffle={shuffle} acceptSuggestion={acceptSuggestion} onTaken={markTaken}
           refCheck={refCheck} setRefCheck={setRefCheck} retryRef={retryRef} refEdit={refEdit} setRefEdit={setRefEdit} removeRef={removeRef} badRef={badRef} busy={busy} address={address} client={client} run={run}
           viewJudging={() => { setTab("judging"); headingRef.current?.focus(); }} />}
         {tab === "find" && <FindPanel tree={tree} error={publicError} acct={acct} acctError={accountError} onRetry={retryAccount} isConnected={!FIXTURE && isConnected} go={go} />}
@@ -510,6 +570,20 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   );
 }
 
+/** One status line for the Branch block, from the placement state and the confirmed block. */
+export function placementText(pl: PlacementState, tree: TreeState | null, fixture = FIXTURE): string {
+  const at = fixture || !tree ? "in this snapshot" : `at block ${tree.blockNumber.toString()}`;
+  switch (pl.status) {
+    case "loading": return "Finding a free branch from the confirmed onchain state…";
+    case "full": return "All 10,000 branches are taken.";
+    case "none": return "No branch selected. Shuffle position picks a free one at random.";
+    case "free": return `Slot ${pl.slot} is free ${at}, previewed on the tree.`;
+    case "taken": return pl.suggestion != null
+      ? `Slot ${pl.slot} is taken. Confirm the suggested branch below, shuffle, or choose manually.`
+      : `Slot ${pl.slot} is taken. Shuffle or choose manually.`;
+  }
+}
+
 function reasonFor(conds: [boolean, string][]) { return conds.find(([bad]) => bad)?.[1] ?? null; }
 
 /** One line about the incoming referrer, from the contract's eligibility rule. */
@@ -534,8 +608,10 @@ function HangPanel(p: {
   draft: Draft; setDraft: (d: Partial<Draft>) => void; taken: boolean; startPicking: () => void; picking: boolean; focus: (n: number) => void;
   refCheck: RefCheck | null; setRefCheck: (r: RefCheck) => void; retryRef: () => void; refEdit: string; setRefEdit: (v: string) => void; removeRef: () => void;
   badRef: string | null; busy: boolean; address?: Address; client: PublicClient; run: (r: TxRequest) => Promise<void>; viewJudging?: () => void;
+  placement: PlacementState; shuffle: () => void; acceptSuggestion: () => void; onTaken: (slot: number) => void;
 }) {
   const { draft, setDraft } = p;
+  const pl = p.placement;
   const [slotText, setSlotText] = useState(draft.slot != null ? String(draft.slot) : "");
   const refText = p.refEdit;
   /** An edit that is not a full address: shown, never applied, and it blocks Buy until fixed or removed. */
@@ -552,9 +628,11 @@ function HangPanel(p: {
   const refEligible = p.refCheck?.status === "eligible";
   const split = refSplit(draft.ref, p.refCheck);
   const refLine = refStatusText(draft.ref, p.refCheck);
-  const allTaken = p.tree != null && p.tree.ornamentCount >= 10000n;
+  const allTaken = (p.tree != null && p.tree.ornamentCount >= 10000n) || pl.status === "full";
+  const canPlace = pl.status !== "loading" && !allTaken;
   const [checkErr, setCheckErr] = useState("");
   const [raceMsg, setRaceMsg] = useState("");
+  useEffect(() => { setRaceMsg(""); }, [draft.slot]);
 
   const salesOpen = !!p.tree?.salesOpen;
   const releaseClosed = !canDispatch("buy", FIXTURE, p.rt.manifest.release,p.tree) || !salesOpen;
@@ -563,8 +641,8 @@ function HangPanel(p: {
     [!p.isConnected, "Connect a wallet to buy."],
     [p.wrongChain, `Switch your wallet to ${p.rt.chain.name}.`],
     [!p.slotVerified, "The slot file has not loaded yet."],
-    [draft.slot == null, "Choose a branch on the tree."],
-    [p.taken, "That branch is taken. Choose another."],
+    [draft.slot == null, "Pick a branch: press Shuffle position or Choose manually."],
+    [p.taken, "That branch is taken. Use the suggested branch, shuffle, or choose manually."],
     [draft.wish.trim() === "", "Write a wish. Every ornament carries one paid wish."],
     [bytes > 280, "Shorten the wish to 280 bytes or less."],
     [refBad || refEditBad, "Your referrer edit is not a full 0x address, so it is not applied. Fix it in Advanced or remove the referrer."],
@@ -599,7 +677,12 @@ function HangPanel(p: {
     if (seq !== checkSeq.current) return;
     inFlight.current = false; setChecking(false);
     if (now.reason || now.busy || JSON.stringify(now.draft) !== JSON.stringify(req)) return;
-    if (fresh[0] !== ZERO) { setRaceMsg("Someone just took this branch. Choose another."); return; }
+    if (fresh[0] !== ZERO) {
+      // taken since the snapshot: suggest another free branch; Buy waits until the visitor confirms it
+      p.onTaken(slot);
+      setRaceMsg(`Slot ${slot} was just taken. Confirm the suggested branch above, then press Buy again. Your wish, ornament, colour and referrer are kept.`);
+      return;
+    }
     if (refNow?.status === "error") { setCheckErr("Couldn’t verify the referrer's eligibility. Try again or remove the referrer."); return; }
     if (refNow && (refNow.status === "eligible") !== refEligible) {
       // the split changed since the summary was shown: show the fresh one and ask again
@@ -620,6 +703,22 @@ function HangPanel(p: {
         <p id="buy-note" className="note flush" role="status">{closedNote}</p>
         {p.tree && !FIXTURE && p.viewJudging && <button className="btn wide" onClick={p.viewJudging} data-testid="view-judging">View judging status</button>}
       </div>}
+      <section className="placement" aria-labelledby="placement-h" data-testid="placement">
+        <div className="placement-head">
+          <h3 id="placement-h">Branch</h3>
+          {(pl.status === "free" || pl.status === "taken") && <button className="link" onClick={() => p.focus(pl.slot)} data-focus="branch" data-testid="placement-slot">Show slot <span className="num">{pl.slot}</span></button>}
+        </div>
+        <p className={pl.status === "taken" ? "note flush warn" : "note flush"} role="status" data-testid="placement-status">{placementText(pl, p.tree)}</p>
+        {pl.status === "taken" && pl.suggestion != null && <div className="suggest" data-testid="suggestion">
+          <p className="note flush">Suggested free branch: slot <strong className="num">{pl.suggestion}</strong>, previewed on the tree. Your wish, ornament, colour and referrer stay as they are.</p>
+          <button className="btn wide" onClick={p.acceptSuggestion} data-testid="accept-suggestion">Use slot {pl.suggestion}</button>
+        </div>}
+        <div className="placement-actions">
+          <button className="btn" onClick={p.shuffle} disabled={!canPlace || p.picking} data-testid="shuffle" data-focus={pl.status === "free" || pl.status === "taken" ? undefined : "branch"}>Shuffle position</button>
+          <button className="btn" onClick={p.startPicking} disabled={!canPlace || p.picking} data-testid="choose-manually">{p.picking ? "Choosing on the tree…" : "Choose manually"}</button>
+        </div>
+      </section>
+
       <fieldset className="kinds">
         <legend>Ornament</legend>
         <div className="kind-grid">
@@ -648,20 +747,6 @@ function HangPanel(p: {
           </label>
         </div>
       </fieldset>
-
-      <div className="branch">
-        <span className="field-label">Branch</span>
-        {draft.slot == null
-          ? <button className="btn wide" onClick={p.startPicking} disabled={!p.slots || p.picking || allTaken} data-testid="choose-branch" data-focus="branch">{allTaken ? "All 10,000 branches are taken" : p.picking ? "Choosing on the tree…" : "Choose a branch on the tree"}</button>
-          : <div className="branch-row">
-              <button className="link" onClick={() => p.focus(draft.slot!)} data-focus="branch">Slot {draft.slot}</button>
-              <span className={p.taken ? "hint warn" : "hint"} role="status">{p.taken ? "taken, choose another" : p.tree ? "free, preview on the tree" : "selected"}</span>
-              <span className="branch-actions">
-                <button className="btn btn-small" onClick={p.startPicking} disabled={!p.slots || p.picking || allTaken}>Change</button>
-                <button className="btn btn-small btn-ghost" onClick={() => setDraft({ slot: null })} aria-label="Clear the chosen branch">Clear</button>
-              </span>
-            </div>}
-      </div>
 
       <label className="wish-field"><span className="label-line">Wish <span className="hint">required, public forever, {bytes}/280 bytes</span></span>
         <textarea rows={3} value={draft.wish} onChange={(e) => setDraft({ wish: e.target.value })} placeholder="May everyone get home safe this winter" aria-invalid={bytes > 280} aria-required="true" enterKeyHint="done" />
