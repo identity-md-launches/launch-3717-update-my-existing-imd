@@ -4,7 +4,18 @@ A shared 3D fir on Ethereum. Each ornament carries one paid wish, and up to ten 
 
 Site: <https://christmastree.imd.site/>. Contract: [`0xB17540eB2fB03Ef710107B5815162463Ff017C1f`](https://etherscan.io/address/0xB17540eB2fB03Ef710107B5815162463Ff017C1f) (ImdChristmasTreeV4, Ethereum mainnet, chain 1, deployed at block 26634923). The earlier V3 contract `0xfe324945bf6dd21f293cfadeabf2515a76874055` is no longer used by the site.
 
-**Sales are closed, and the payout flow is not ready.** 3 of 11 readiness checks are verified for V4 (contract, Goal body, rehearsal Goal). Open items include distinct live judges, judge provenance, an authenticated void, a V4-bound Oracle panel, panel separation, signer continuity, service hosting and the owner's on-chain judging terms. See [docs/owner/OWNER.md](docs/owner/OWNER.md). Nothing in this repository opens sales.
+**Sales are closed until the owner signs two separate transactions, and the payout flow is not ready.** 3 of 11 readiness checks are verified for V4 (contract, Goal body, rehearsal Goal). The other 8 are checked live after the cutoff. Open items include distinct live judges, judge provenance, an authenticated void, a V4-bound Oracle panel, panel separation, signer continuity, service hosting and the owner's on-chain judging terms. See [docs/owner/OWNER.md](docs/owner/OWNER.md). Nothing in this repository opens sales: only the owner's own signed `openSales` does.
+
+## This revision (2026-12-17): V4 phased launch
+
+The pinned patch `https://the-imd-daily.duckdns.org/tree-v4-launch/upgrade.patch` was applied to revision `4d2ee86d5ac004b2dd678562f78ece14dfd197f5`. Its SHA-256 was checked before `git apply --check` and `git apply`: `1164ea2175657ccee65caa56247e3f35da3ab0e5fec59ae6c36f71834e2fa782`, a match. Website only. The contract stays ImdChristmasTreeV4 `0xB17540eB2fB03Ef710107B5815162463Ff017C1f`. No agent signed, sent or opened anything.
+
+- **Two separate owner decisions.** In Operator, step 1 `setJudgingTerms` uses only the reviewed arguments in `web/src/v4-terms.json` (signer `0x5598aa9146215bc13eb26f2c692ad1461fd32982`, panel/quorum/agreed 50, rules hash `0x13e5ec98…02b0`). Step 2 `openSales` (irreversible) is offered only after a block 2 confirmations deep shows exactly those settings. Each step has its own simulation, tick box and wallet confirmation (`web/src/launch.ts`, `web/src/chain.ts`, `web/src/operator/OperatorPanel.tsx`).
+- **Live checks before signing.** Before each review and again before sending, the site checks that IMD's current Oracle signer (`api.imd.fun/oracle/requests`) is still `0x5598…2982`, and that all 50 rehearsal identities (submission hash, agent, seat) still match the public Goal `1c355ace…`. If either fails, it stops.
+- **Purchases only on confirmed matching state.** Buy turns on only when a confirmed read shows `salesOpen` with the reviewed signer, rules and 50/50/50 thresholds, the pinned owner and fee beneficiary, and a time before the 2027-01-01 cutoff.
+- **Kept:** the 50-report gate, the Oracle seat check (jury and Oracle seats must be disjoint, and settlement verification needs the public Oracle request ID), the owner fallback review, risk notices, claims, the 3D scene, prices and referrals. All 11 readiness records keep their status: 3 verified, 8 open. The `onchain-terms` record now describes the phased order instead of "only after all other checks".
+- **Review fixes:** cost cap and gas rows no longer print "ETH ETH", and gas prices show in gwei. The review shows the checksummed address. The confirmation uses the 44px `.check` row with a hint. The launch steps are an ordered list. The Owner tab has one primary button. A status line stays mounted for announcements.
+- Results: `npm test` 112 passed / 8 skipped, `tsc -b` clean, build passed, design probe 16/16, browser owner flow at 390 and 1440 passed (nothing sent). Details and limitations are in [VALIDATION.md](VALIDATION.md).
 
 ## Review fixes (2026-12-16, second round)
 
@@ -65,7 +76,7 @@ This revision integrates launch-3725 at `a7a9af52113f269ebe0ca4d024f423c9a6bc867
 
 ## Install, preview, rebuild
 
-Node 24.
+Node 24 (this revision: 24.24.0, npm 11.21.3).
 
 ```sh
 cd web

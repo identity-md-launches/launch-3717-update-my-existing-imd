@@ -47,7 +47,7 @@ function Status() {
     <p role="status">{t ? `Read at block ${t.blockNumber} (${formatUtc(t.blockTime)}). ${live.phase === "ok" ? closedReason(t, live.rt.manifest.release) ?? "" : ""}`
       : live.phase === "loading" ? "Reading the contract…" : "The contract could not be read, so nothing is shown as zero."}{" "}
       {live.phase !== "loading" && <button className="link" onClick={retry}>{t ? "Read again" : "Retry"}</button>}</p>
-    {live.phase === "ok" && live.rt.manifest.release && <p>{openGates(live.rt.manifest.release).length} of {live.rt.manifest.release.gates.length} readiness checks are open. The list is on the tree page under Judging.</p>}
+    {live.phase === "ok" && live.rt.manifest.release && <p>{openGates(live.rt.manifest.release).length} of {live.rt.manifest.release.gates.length} checks were open at build time. The list is on the tree page under Judging.</p>}
   </>;
 }
 
@@ -135,11 +135,11 @@ export function Guide({ onBack }: { onBack: () => void }) {
         <h2 id="g-status">Status</h2>
         <Status />
 
-        <h2>V4 release · 15 December 2026</h2>
+        <h2>V4 launch and judging</h2>
         <p>See Status above for live readings.</p>
         <ul>
           <li>The V4 contract is deployed on Ethereum. The 50-agent rehearsal used 12 examples. It did not select winners or test live payments. A separate signature test was for V3. It cannot settle V4.</li>
-          <li>Purchases are off on this site, whatever the contract says, until every readiness check is verified and the owner authorises sales.</li>
+          <li>Purchases require the reviewed V4 settings and a separate opening transaction by the owner. Future reports are checked after the deadline. IMD may change its signing key or fail to provide a result. The site requires 50 valid reports even for manual distribution. Funds could stay locked permanently.</li>
           <li>Referral links and link previews use christmastree.imd.site.</li>
         </ul>
 

@@ -351,7 +351,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
   const busy = txLock.current || (tx != null && ["simulating", "signing", "pending", "replaced"].includes(tx.phase));
 
   const run = async (req: TxRequest) => {
-    if (!canDispatch(req.functionName, FIXTURE, rt.manifest.release) || !wallet || !ready || txLock.current) return;
+    if (!canDispatch(req.functionName, FIXTURE, rt.manifest.release,tree) || !wallet || !ready || txLock.current) return;
     txLock.current = true;
     let submitted = false;
     try {
@@ -498,7 +498,7 @@ export function App({ rt, onGuide }: { rt: Runtime; onGuide: () => void }) {
       </section>
 
       <div className="dock">
-        <GiftStrip state={{ tree, error: publicError, lastOk, fixture: FIXTURE, allowed: purchasesAllowed(rt.manifest.release) }} onRetry={() => void refresh(true)} chainName={rt.chain.name} />
+        <GiftStrip state={{ tree, error: publicError, lastOk, fixture: FIXTURE, allowed: purchasesAllowed(rt.manifest.release,tree) }} onRetry={() => void refresh(true)} chainName={rt.chain.name} />
         {!open && <div className="dock-actions">
           <button ref={openBtnRef} className="btn btn-primary" aria-controls="panel" aria-expanded={false} onClick={() => openPanel("hang")} data-testid="open-panel">
             {draft.slot != null ? `Continue: slot ${draft.slot}` : "Hang an ornament"}
@@ -557,7 +557,7 @@ function HangPanel(p: {
   const [raceMsg, setRaceMsg] = useState("");
 
   const salesOpen = !!p.tree?.salesOpen;
-  const releaseClosed = !canDispatch("buy", FIXTURE, p.rt.manifest.release) || !salesOpen;
+  const releaseClosed = !canDispatch("buy", FIXTURE, p.rt.manifest.release,p.tree) || !salesOpen;
   const closedNote = FIXTURE ? "Fixture view: purchases are off." : closedReason(p.tree, p.rt.manifest.release) ?? "Sales are closed.";
   const reason = reasonFor([
     [!p.isConnected, "Connect a wallet to buy."],
@@ -998,7 +998,7 @@ function RulesPanel({ rt, tree, error, slots }: { rt: Runtime; tree: TreeState |
       <dl className="facts">
         <dt>Contract</dt><dd><a className="mono" data-testid="rules-contract" href={`${rt.explorer}/address/${rt.address}`} target="_blank" rel="noreferrer">{getAddress(rt.address)}</a></dd>
         <dt>Purchases close</dt><dd>{formatUtc(tree.deadline)} (exclusive)</dd>
-        <dt>Sales</dt><dd data-testid="sales-status">{tree.salesOpen ? (purchasesAllowed(rt.manifest.release) ? "Open" : "Open in the contract, off on this site") : tree.salesOpened ? "Ended" : unset("Not opened")}</dd>
+        <dt>Sales</dt><dd data-testid="sales-status">{tree.salesOpen ? (purchasesAllowed(rt.manifest.release,tree) ? "Open" : "Open in the contract, off on this site") : tree.salesOpened ? "Ended" : unset("Not opened")}</dd>
         <dt>Oracle signer</dt><dd className="mono">{tree.oracleSigner === ZERO ? unset("Not set (zero address)") : <a href={`${rt.explorer}/address/${tree.oracleSigner}`} target="_blank" rel="noreferrer">{short(tree.oracleSigner)}</a>}</dd>
         <dt>Panel minimums</dt><dd>{tree.minPanelSize === 0 ? unset("Not set") : `panel ${tree.minPanelSize}, quorum ${tree.minQuorum}, agreed ${tree.minAgreed}`}</dd>
         <dt>Rules hash</dt><dd className="mono">{tree.rulesHash === ZERO32 ? unset("Not set") : short(tree.rulesHash)}</dd>
@@ -1080,8 +1080,8 @@ function Readiness({ rt }: { rt: Runtime }) {
   if (!r) return <><h3>Readiness</h3><p className="note warn">This release carries no readiness record, so purchases stay off.</p></>;
   const open = openGates(r);
   return <>
-    <h3>Readiness before sales</h3>
-    <p className="note" data-testid="readiness">{r.gates.length - open.length} of {r.gates.length} checks verified. Recorded {r.checkedAt.slice(0, 10)} with this release, not live. {open.length ? "Purchases stay off until all are verified and the owner authorises sales." : r.salesAuthorized ? "" : "The owner has not authorised sales."}</p>
+    <h3>Launch and judging checks</h3>
+    <p className="note" data-testid="readiness">{r.gates.length - open.length} of {r.gates.length} checks verified. Recorded {r.checkedAt.slice(0, 10)} with this release, not live. The owner sets the reviewed rules and opens sales separately. Live jury and Oracle checks come after the cutoff. The IMD signer can change, and the gift pool may remain locked.</p>
     <details className="advanced readiness"><summary>All checks, open ones first</summary>
       <ul className="gates">{[...open, ...r.gates.filter((g) => g.status === "verified")].map((g) => <li key={g.id}><strong>{g.label}</strong> <span className={g.status === "verified" ? "ok" : "warn"}>{g.status === "verified" ? "Verified" : g.status === "missing" ? "Missing" : "Not verified"}</span><span className="hint">{g.missing ?? g.evidence}</span></li>)}</ul>
     </details>
@@ -1095,10 +1095,11 @@ function OwnerPanel({ rt, tree, toOperator }: { rt: Runtime; tree: TreeState; to
       <h2 className="sr-only" id="owner-h">Owner controls</h2>
       <p className="note">{closedReason(tree, rt.manifest.release) ?? "Sales are open."}</p>
       <h3>Launch checklist</h3>
-      <p>{count ? count + " checks remain in this release." : "Check the live contract before signing."} Review the judging terms and sales authorization under Operator. Opening sales permanently locks the signer and rules.</p>
+      <button className="btn btn-primary wide" onClick={toOperator}>Review launch in Operator</button>
+      <p>{count ? count + " checks were open at build time. Live judging follows the cutoff." : "Check the live contract before signing."} In Operator, review steps 1 and 2. Wait for on-chain confirmation between steps. Opening sales permanently locks the signer and rules.</p>
       <h3>After the deadline</h3>
       <p>Verify the finalized paid wishes and all 50 reports first. Starting an attempt gives you one hour to bind the verified Goal.</p>
-      <button className="btn btn-primary wide" onClick={toOperator} data-testid="bind-goal">Review steps in Operator</button>
+      <button className="btn wide" onClick={toOperator} data-testid="bind-goal">Review judging steps in Operator</button>
     </section>
   );
 }

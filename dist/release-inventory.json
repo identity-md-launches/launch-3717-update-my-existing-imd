@@ -1,14 +1,14 @@
 {
  "schema": "imd-tree-release-inventory-v1",
- "sourceRevision": "730d65ae0961bd7c352a82ae0fad48245475e036",
+ "sourceRevision": "2c622959e06f611ef6ea01dcae3f0fb88f9cc463",
  "sourceRevisionKind": "git tree ID of web/ (check: git rev-parse <commit>:web)",
  "sourceTrees": {
-  "web": "730d65ae0961bd7c352a82ae0fad48245475e036",
+  "web": "2c622959e06f611ef6ea01dcae3f0fb88f9cc463",
   "judging": "d874e11500f78af89ee6aa29b8d32830d37da96d",
   "service": "702378b0f32771e9ad2f7a442ef979ae1badd754",
   "contracts": "71faa9b5f337e6001db93ac7a351ed92d04114bc"
  },
- "generatedAt": "2026-12-16T08:15:36.795Z",
+ "generatedAt": "2026-12-17T07:54:47.925Z",
  "files": [
   {
    "path": "abi/ImdChristmasTreeV3.json",
@@ -21,14 +21,14 @@
    "bytes": 32120
   },
   {
-   "path": "assets/index-Dcs4hR39.css",
-   "sha256": "4320db6485f07929f682160846ca6b4ce708f5bbc00ba5c0ff66f7b0fd615c64",
-   "bytes": 21688
+   "path": "assets/index-D8EougOr.css",
+   "sha256": "f528408d351119f17f24981c566056f9c1877c6594fab0fe7946c7aecf86ae44",
+   "bytes": 21819
   },
   {
-   "path": "assets/index-aBr2XauJ.js",
-   "sha256": "795b059851318c90c443be93170b39a90f5c2820c1708854528e96389ff5ea78",
-   "bytes": 269584
+   "path": "assets/index-DPmoPLGE.js",
+   "sha256": "8a4ab7484c8abef31ac5a8083508936896e539b60c1e67c05f99cc3af7091863",
+   "bytes": 281254
   },
   {
    "path": "assets/rolldown-runtime-BLXQ4ufn.js",
@@ -41,9 +41,9 @@
    "bytes": 689212
   },
   {
-   "path": "assets/vendor-J2pV5OGG.js",
-   "sha256": "1c6da58eb7e0696de3b63b7a940725ae27c1971e9afa063bc8e66f0be711ec28",
-   "bytes": 636411
+   "path": "assets/vendor-BxGds-FD.js",
+   "sha256": "36f3866acdae15b9f9655fbecaa8de8892491981b923505913cd6369e4a8c12d",
+   "bytes": 636515
   },
   {
    "path": "evidence/rehearsal-1c355ace.json",
@@ -317,12 +317,12 @@
   },
   {
    "path": "imd-deployment.json",
-   "sha256": "1f17040569a584371732b831210fc28b13e19143d8b24f6363de886aa023aab8",
-   "bytes": 20071
+   "sha256": "d635f1e4aa895648098d1126807df8cf81f9845b2c06b5dd3e7a8ddf8d992cbb",
+   "bytes": 20238
   },
   {
    "path": "index.html",
-   "sha256": "1d2a8f96751c52b532a58dea5f50c76da26fc4091d48ed1dceab8c35b5d57736",
+   "sha256": "5af693eed6d4f1c0229a7a3a25796b44b29f8778ad57ae605ea429f88b7e0e80",
    "bytes": 1996
   },
   {
@@ -411,5 +411,5 @@
    "bytes": 568918
   }
  ],
- "inventorySha256": "f17478780d040218cf31de6d27a697fc2206f9effc4cfe47df9d71d7ce289c3a"
+ "inventorySha256": "d6b859721cbf6520e9e5eab42885f78c2480251ca50064e135bf4b3cfdacef13"
 }

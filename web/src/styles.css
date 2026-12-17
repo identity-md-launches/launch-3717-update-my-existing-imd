@@ -348,5 +348,8 @@ code { font-family: var(--mono); font-size: var(--fs-s); overflow-wrap: anywhere
 .manual { overflow-wrap: anywhere; display: grid; gap: 8px; margin-top: 12px; }
 .manual h3, .manual p, .manual ol { margin: 0; }
 .manual ol { padding-left: 20px; }
-.manual .check { display: flex; flex-direction: row; font-weight: 400; gap: 8px; align-items: flex-start; min-height: 44px; }
-.manual .check input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }
+.check { display: flex; flex-direction: row; font-weight: 400; gap: 8px; align-items: flex-start; min-height: 44px; }
+.check input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }
+
+.launch-steps { margin: 4px 0 8px; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; }
+.review-anchor { scroll-margin-block-start: 160px; }

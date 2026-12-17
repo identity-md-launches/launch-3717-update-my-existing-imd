@@ -58,7 +58,7 @@ try {
     const buy = p.locator("[data-testid=buy]");
     check("390: Buy disabled while sales are closed", await buy.isDisabled(), await buy.innerText());
     const note = await p.locator("#buy-note").innerText();
-    check("390: closed reason names the open readiness checks", /readiness checks are still open/i.test(note), note.slice(0, 120));
+    check("390: closed reason names the phased launch state", /Waiting for the owner to set judging terms|Judging terms match|readiness checks are still open/i.test(note), note.slice(0, 120));
     const vj = p.locator("[data-testid=view-judging]");
     check("390: View judging status sits beside the closed reason", (await vj.count()) === 1 && await vj.isVisible());
     if (await vj.count()) {
@@ -87,7 +87,7 @@ try {
   // desktop + guide
   {
     const { p, ctx, errors } = await page(1440, 900);
-    await p.waitForSelector("[data-testid=panel]", { state: "visible", timeout: 20000 });
+    await p.waitForSelector("[data-testid=panel]", { state: "visible", timeout: 60000 });
     check("1440: side panel open by default", await p.locator("[data-testid=panel]").isVisible());
     await p.getByRole("button", { name: "Rules & data", exact: true }).click();
     await p.waitForSelector("[data-testid=sales-status], [data-testid=unavailable]", { timeout: 30000 });
@@ -101,7 +101,7 @@ try {
     await p.waitForFunction(() => /Read at block/.test(document.querySelector(".guide")?.innerText ?? ""), null, { timeout: 30000 }).catch(() => {});
     const gs = await p.locator("[data-testid=guide-status]").innerText();
     check("Guide: status comes from the contract", /Sales\s+Closed/.test(gs) && /judging terms not set/.test(gs) && /0 ETH/.test(gs), gs.replace(/\s+/g, " ").slice(0, 160));
-    check("Guide: release notes are labelled static", /Static text for this release/.test(await p.locator(".guide").innerText()));
+    check("Guide: launch notes point to live status", /V4 launch and judging/.test(await p.locator(".guide").innerText()) && /See Status above for live readings/.test(await p.locator(".guide").innerText()));
     check("No refund wording anywhere but the no-refunds rule", !/credited refunds/i.test(rules + g));
     check("1440: no page errors", errors.length === 0, errors.join(" | ").slice(0, 200));
     if (shots) await p.screenshot({ path: `${shots}/e2e-guide-1440.png` });

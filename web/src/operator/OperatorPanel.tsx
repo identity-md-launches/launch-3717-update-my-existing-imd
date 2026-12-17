@@ -1,9 +1,10 @@
+import {staged, checkSources, separate, RULES, SIGNER} from "../launch";
 import { JuryRehearsal } from "../ui/JuryRehearsal";
 // Operator and owner review: ordered owner actions, the finalized snapshot export, judging evidence
 // (bundled rehearsal or imported files), signed-result verification, the operator service and the
 // same-name publication request. Everything renders wish and report text as plain text.
-import { useEffect, useMemo, useState } from "react";
-import { decodeFunctionData, type Address, type Hex, type PublicClient } from "viem";
+import { useEffect, useMemo, useState, useRef } from "react";
+import { decodeFunctionData, formatGwei, getAddress, type Address, type Hex, type PublicClient } from "viem";
 import type { Runtime } from "../config";
 import type { TreeState, TxRequest } from "../chain";
 import { formatEth, short, uuidToBytes16 } from "../lib";
@@ -35,6 +36,12 @@ export function OperatorPanel(p: OperatorProps) {
   const { rt, client, tree, address, scope } = p;
   const [imports, setImports] = useState<Imported[]>([]);
   const [review, setReview] = useState<Review | null>(null);
+  const phased=staged(rt.manifest.release);
+  const reviewRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{ if(review)reviewRef.current?.scrollIntoView?.({block:"start"}); },[review]);
+  const [accepted,setAccepted]=useState(false);
+  const [preparing,setPreparing]=useState(false);
+  useEffect(()=>setAccepted(false),[scope,review]);
   const [reviewNote, setReviewNote] = useState("");
   const [snap, setSnap] = useState<{ text: string; tone: string; file?: SnapshotExport }>({ text: "", tone: "" });
   const [progress, setProgress] = useState<[number, number] | null>(null);
@@ -203,9 +210,11 @@ export function OperatorPanel(p: OperatorProps) {
         setOracleNote("Request downloaded. Reuse this file for the same quote. No payment has been made.");
         return;
       }
+      if (!oracleId.trim() && phased) throw Error("Enter the public Oracle request ID to check jury separation.");
       if (!oracleId.trim()) return await verifyImportedSettlement();
       const id = oracleId.trim().toLowerCase();
       const raw = await loadOracle(id);
+      if(phased) separate(raw,panel.check);
       const { transaction, binding } = readOracle(raw, id, rt, { fromBlock: BigInt(rt.manifest.deployBlock),
         toBlock: BigInt(snapFile.cutoffBlocks.lastBefore.number), blockHash: snapFile.cutoffBlocks.lastBefore.hash });
       const result = await verifySettlement(client, rt, transaction, { binding, expectedWinners, caller: address, expectedGoal: uuidToBytes16(boundId)! });
@@ -242,7 +251,13 @@ export function OperatorPanel(p: OperatorProps) {
       const problem = await recheckCutoff(client, snapFile);
       if (problem) { setReview(null); setReviewNote(problem); return; }
     }
-    try { setReview(await prepareReview(client, rt, address, scope, s)); } catch (e) { setReview(null); setReviewNote((e as Error).message); }
+    setReview(null);
+    setPreparing(true);
+    try {
+      if(phased && s.n<=2) await checkSources();
+      setReview(await prepareReview(client, rt, address, scope, s));
+    } catch (e) { setReview(null); setReviewNote((e as Error).message); }
+    finally { setPreparing(false); }
   }
 
   async function connectService() {
@@ -264,32 +279,52 @@ export function OperatorPanel(p: OperatorProps) {
       <h2 className="sr-only" id="ops-h">Operator review</h2>
       <p className="note warn" data-testid="ops-gates">{closedReason(tree, rt.manifest.release) ?? "Sales are open."} Nothing here sends without your wallet's signature.</p>
 
+      {phased && tree && !tree.salesOpened && <section className="card">
+        <h3>V4 launch · Ethereum mainnet</h3>
+        <ol className="launch-steps">
+          <li>Set the judging terms. Wait until the site reads them back from a confirmed block.</li>
+          <li>Open sales in a separate transaction, with a separate wallet confirmation.</li>
+        </ol>
+        <p>No file import is required. Each action costs gas and sends 0 ETH. Before each review the site rechecks the live IMD signer and all 50 rehearsal identities.</p>
+        <p>50 distinct judges after the cutoff. The Oracle request targets 75 seats with at least 50 matching votes. The signer may change or become unavailable. No signed failure is assured.</p>
+        <p className="mono wrap">Signer {SIGNER}<br/>Rules {RULES}</p>
+        <p className="note warn">Opening is irreversible. No refunds. The owner fallback requires a bound Goal, a 7-day wait and 48 hours of public review. The site still requires all 50 reports. If judging fails, ETH may stay locked forever.</p>
+      </section>}
+      <div ref={reviewRef} className="review-anchor">
+        {review && steps.some(s => s.n === review.step && s.state === "ready") && <div className="card" role="region" aria-label="Transaction review" data-testid="tx-review">
+          <h3>Review {review.functionName}</h3>
+          {phased && review.step<=2 && <>
+            <p className="mono wrap">Ethereum · {getAddress(rt.address)} · 0 ETH</p>
+            <label className="check"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)} aria-describedby="confirm-hint"/> {review.step===1 ? "I reviewed the exact V4 signer and rules. This only records the terms." : "I understand this opens real ETH sales permanently until cutoff and freezes the signer and rules. No refund. Gift ETH can be locked."}</label>
+            <p className="hint" id="confirm-hint">{accepted ? "Your wallet asks for its own confirmation next." : "Send stays off until you tick the box."}</p>
+          </>}
+          <dl className="facts">
+            <dt>Simulated at block</dt><dd className="num">{review.block.toString()}</dd>
+            <dt>Gas estimate</dt><dd className="num">{review.gas.toString()}</dd>
+            <dt>Max fee</dt><dd className="num">{gwei(review.maxFeePerGas)} gwei per gas (tip {gwei(review.maxPriorityFeePerGas)} gwei)</dd>
+            <dt>Cost cap</dt><dd className="num">{formatEth(review.costCap, 8)}</dd>
+          </dl>
+          <div className="row-between">
+            <button className="btn btn-primary" disabled={p.busy || preparing || review.scope!==scope || (phased && review.step<=2 && !accepted)} onClick={() => { const r = review; setReview(null); void p.run({ label: steps.find((s) => s.n === r.step)?.title ?? r.functionName, functionName: r.functionName, args: r.args }); }}>Send from my wallet</button>
+            <button className="btn" onClick={() => setReview(null)}>Discard</button>
+          </div>
+        </div>}
+      </div>
       <details className="advanced" open>
         <summary>Owner actions, in order</summary>
         {!tree ? <p className="note">Unavailable until the contract is read{p.error ? `: ${p.error}` : "."}</p> : <ol className="steps" data-testid="owner-steps">
           {steps.map((s) => <li key={s.key} className={`step ${s.state}`}>
             <p><strong>{s.n}. {s.title}</strong> <span className={s.state === "done" ? "ok" : s.state === "ready" ? "ok" : "warn"}>{s.state === "done" ? "Done" : s.state === "ready" ? "Ready to review" : "Blocked"}</span></p>
             {s.signature ? <p className="mono small">{s.signature}</p> : <p className="hint">Off-chain step through the operator adapter.</p>}
-            {s.args.length > 0 && <ul className="hint">{s.args.map((a) => <li key={a.name}><span className="mono">{a.name}</span> ({a.type}): <span className="mono wrap">{a.value}</span></li>)}</ul>}
+            {s.args.length > 0 && <details><summary>Review parameters</summary><ul className="hint">{s.args.map((a) => <li key={a.name}><span className="mono">{a.name}</span> ({a.type}): <span className="mono wrap">{a.value}</span></li>)}</ul></details>}
             <ul className="pre">{s.pre.map((x, i) => <li key={i} className={x.ok ? "ok" : "warn"}>{x.ok ? "✓" : "✗"} {x.text}</li>)}</ul>
             <p className="hint">{s.note}</p>
-            {s.kind === "contract" && s.state !== "done" && <button className="btn wide" disabled={s.state !== "ready" || p.busy || !p.ready} onClick={() => void doReview(s)} data-testid={`review-${s.key}`}>Re-read, simulate and review</button>}
+            {s.kind === "contract" && s.state !== "done" && <button className="btn wide" disabled={preparing || s.state !== "ready" || p.busy || !p.ready} onClick={() => void doReview(s)} data-testid={`review-${s.key}`}>Re-read, simulate and review</button>}
+            {s.n<=2 && s.state==="ready" && phased && <p className="hint">After simulation, review the confirmation above the steps.</p>}
           </li>)}
         </ol>}
+        <p className="note" role="status">{preparing ? "Checking IMD records and simulating…" : ""}</p>
         {reviewNote && <p className="note warn" role="status" data-testid="review-note">{reviewNote}</p>}
-        {review && steps.some(s => s.n === review.step && s.state === "ready") && <div className="card" role="region" aria-label="Transaction review" data-testid="tx-review">
-          <h3>Review {review.functionName}</h3>
-          <dl className="facts">
-            <dt>Simulated at block</dt><dd className="num">{review.block.toString()}</dd>
-            <dt>Gas estimate</dt><dd className="num">{review.gas.toString()}</dd>
-            <dt>Max fee</dt><dd className="num">{formatEth(review.maxFeePerGas, 9)} ETH per gas (tip {formatEth(review.maxPriorityFeePerGas, 9)})</dd>
-            <dt>Cost cap</dt><dd className="num">{formatEth(review.costCap, 8)} ETH</dd>
-          </dl>
-          <div className="row-between">
-            <button className="btn btn-primary" disabled={p.busy} onClick={() => { const r = review; setReview(null); void p.run({ label: steps.find((s) => s.n === r.step)?.title ?? r.functionName, functionName: r.functionName, args: r.args }); }}>Send from my wallet</button>
-            <button className="btn" onClick={() => setReview(null)}>Discard</button>
-          </div>
-        </div>}
       </details>
 
       <details className="advanced">
@@ -417,3 +452,6 @@ export function OperatorPanel(p: OperatorProps) {
     </section>
   );
 }
+
+/** Gas prices read in gwei; ETH at 9 decimals rounds sub-gwei fees to 0. */
+function gwei(wei: bigint) { const [i, f = ""] = formatGwei(wei).split("."); const t = f.slice(0, 3).replace(/0+$/, ""); return t ? `${i}.${t}` : i; }

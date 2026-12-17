@@ -104,7 +104,9 @@ try {
     check(`${w}: non-HTTPS service URL refused`, await p.getByText("The service must use HTTPS.").isVisible());
     await p.getByText("Signed result and settlement", { exact: true }).click();
     await p.click("[data-testid=verify-settlement]");
-    check(`${w}: settlement unavailable without a signed result`, /Settlement unavailable/.test(await p.locator("section.ops").innerText()));
+    const refused = /Settlement unavailable|Enter the public Oracle request ID|show the bound Goal in step 6/;
+    await p.waitForFunction((src) => new RegExp(src).test(document.querySelector("section.ops")?.innerText ?? ""), refused.source, { timeout: 30000 }).catch(() => {});
+    check(`${w}: settlement refused before a bound Goal, signed result and Oracle request ID`, refused.test(await p.locator("section.ops").innerText()));
     check(`${w}: no page errors`, errors.length === 0, errors.join("; ").slice(0, 200));
     if (shots) await p.screenshot({ path: `${shots}/operator-${w}.png` });
     await ctx.close();

@@ -1,3 +1,61 @@
+# Validation, 17 December 2026 (this revision: V4 phased launch)
+
+Run on the build machine with Node 24.24.0 (official linux-x64 tarball, SHASUMS256 checked, kept outside the repository) and npm 11.21.3. The verifier checks paths and bytes only. These results carry no independent authority.
+
+## Scope: the pinned patch
+
+- Base `4d2ee86d5ac004b2dd678562f78ece14dfd197f5` (HEAD). Patch `https://the-imd-daily.duckdns.org/tree-v4-launch/upgrade.patch` was downloaded into scratch space: 41,976 bytes, `sha256sum` `1164ea2175657ccee65caa56247e3f35da3ab0e5fec59ae6c36f71834e2fa782`, equal to the pinned value. `git apply --check` passed, then `git apply`. 10 files, all under `web/` (7 modified, 3 added: `src/launch.ts`, `src/v4-terms.json`, `tests/v4-launch.test.ts`). No build configuration, manifest, lockfile, `.github/` or `.git/` path is touched.
+- Read before applying: it adds `launchPolicy: "v4-phased-20261217"` to the readiness record and gates `setJudgingTerms`, `openSales` and `buy` on confirmed contract state (`readyFor`). It fixes the `setJudgingTerms` arguments to the reviewed proposal, rechecks the live IMD signer and the 50 rehearsal identities before owner actions (`checkSources`), and requires disjoint jury and Oracle seats (`separate`). Each of the two owner steps gets a confirmation box.
+- No chain action, IMD fee, Goal or Oracle request was made. Network use was limited to read-only calls: public RPC reads, the public IMD records the site itself reads, npm and nodejs.org downloads, and Ubuntu archive packages for Chromium's missing shared libraries (extracted into a temp folder).
+
+## Live read-only checks
+
+| Check | Result |
+| --- | --- |
+| V4 at block 26648505 (head − 2, `ethereum-rpc.publicnode.com`) | owner and feeBeneficiary `0x48E4E74fE1d0c14404cEB57B9fec5b21329C6ec9`. salesOpen/salesOpened/settled false. oracleSigner zero, rulesHash zero, thresholds 0/0/0, wishCount 0, giftPool 0, deadline 1798761600. So step 1 is ready for the owner and step 2 is blocked |
+| `GET api.imd.fun/oracle/requests` | `attester` = `0x5598aa9146215bc13eb26f2c692ad1461fd32982` (matches `SIGNER`), CORS `*` |
+| `GET api.imd.fun/jobs/1c355ace…` and `/submissions` | state `completed`. 60 submissions, and all 50 receipt links matched on hash, accepted, agentId and seat tokenId |
+| `fixedArgs` | keccak of the encoded `setJudgingTerms` arguments equals `0x13e5ec98…02b0` (unit test) |
+
+## The 11 readiness records
+
+The statuses are unchanged: 3 verified (contract, goal-body, goal-admission) and 8 open. One text was no longer true and was corrected (`web/deployment/readiness.json`). The `onchain-terms.missing` field said "set V4 terms only after all other checks are complete", which contradicts the reviewed phased order. It now says the owner sets the reviewed signer and rules in one transaction, opens sales in a second, and that the live jury and Oracle checks still come after the cutoff. Its evidence ("signer and rules hash are unset") matches the live read above. `docs/owner/OWNER.md` rows 1 and 2 and its status line were updated to the phased flow too.
+
+## Commands and results
+
+| Command | Result |
+| --- | --- |
+| `npm ci` (web) | Installed from the lockfile |
+| `npm test` (`vitest run`) | **15 files passed, 3 skipped (opt-in fork suites). 112 passed, 8 skipped.** New from the patch: `tests/v4-launch.test.ts` (4 tests: two separate owner decisions, fail-closed record/terms/deadline, Oracle seat overlap, signer/rehearsal change) |
+| `tsc -b` | Clean |
+| `npm run build` | Passed. 8 immutable assets verified, `imd-deployment.json` 79 assets, `release-inventory.json` 80 files, copied to root `dist/`. `diff -r web/dist dist` was identical. `dist/index.html` uses only `./` asset URLs (the canonical link is the absolute hostname by design) |
+| `node .imd/reads/skills/design-critic/scripts/taste.mjs --out test/scratch/taste` | **16/16 passed** (render, layout, targets, contrast, casing, tracking, eyebrows, type-sizes, type-faces, glyphs, slogans, repetition, copy-budget, chrome, motion, share). The 390 screenshot shows the title, Guide, Connect, camera bar, the tree, the gift strip and "Hang an ornament" / Find on the first screen |
+| Scratch owner flow (`test/scratch/owner-flow.mjs`, not delivered) at 390×844 and 1440×900: an EIP-6963 wallet as the owner address that **refuses every send/sign**, live mainnet reads | **24/26.** Passed at both widths: Hang shows "Sales closed. Waiting for the owner to set judging terms." and Buy is disabled. The Owner tab has one primary "Review launch in Operator". The launch card lists the two separate steps and risks. Step 1 "Ready to review", step 2 "Blocked". "Re-read, simulate and review" passed the live IMD checks and simulated `setJudgingTerms` at the head block. Send stays disabled until the box is ticked (row 46px high), then enables. The review is in the viewport. No horizontal overflow, and zero send/sign requests. The 2 failures are one per width: a `net::ERR_ABORTED` on the initial document request at `/`. The page then rendered and worked with no page errors. The cause was not investigated further |
+| `node web/tests/e2e/operator.mjs` | 27/29 in the full run. The 2 failures were the settlement assertion at 320 and 390, which expected pre-patch wording and checked before the async message appeared. Fixed in `tests/e2e/operator.mjs` (accepts the phased refusals and waits). **Rerun after the final build: 29/29 passed** |
+| `node web/tests/e2e/site.mjs` | **18/19.** Two assertions were updated for the patch: the Guide heading is now "V4 launch and judging", and the closed reason names the phased state. The remaining failure is a 1440 click that never completes ("performing click action" for 30s): software WebGL with full animation starves the main thread on this machine. The same 1440 interactions passed in the owner flow with `reducedMotion: "reduce"` and DOM-dispatched clicks. The later 1440, Guide, share-metadata and per-width wish checks of site.mjs did not run in this round |
+
+## Better Interface review of the changed surfaces
+
+Scope: the Operator launch card and transaction review, the Owner tab, the Hang closed reason, Readiness and the Guide notes. The guide's workflow section and the core principles of all six domains were read.
+
+| # | Severity | Domain | Finding (before) | Fix | Recheck |
+| --- | --- | --- | --- | --- | --- |
+| 1 | High | Writing (truthfulness) | `web/deployment/readiness.json` `onchain-terms.missing` contradicted the phased launch | Rewritten, status unchanged | `verifiedRecord` test passes. Readiness renders "3 of 11" |
+| 2 | Medium | Writing/UI | `web/src/operator/OperatorPanel.tsx:304-305` printed "0 ETH ETH per gas" and "0.00040568 ETH ETH". Sub-gwei fees rounded to 0 | gwei with 3 decimals, single unit. Same double unit fixed in `web/src/operator/actions.ts:105` | Seen in the 390 screenshot before. Rebuilt |
+| 3 | Medium | Layout/Writing | Launch steps were one paragraph "1. … 2. …" | `<ol className="launch-steps">` | Owner flow, both widths |
+| 4 | Medium | Accessibility | Confirmation checkbox was a bare label with no hit-area pattern and no explanation of the disabled Send | `.check` row (44px) and `#confirm-hint` via `aria-describedby` | Row measured 46px high at 390 and 1440 |
+| 5 | Medium | Layout/UI | Owner tab had two primary buttons going to the same place ("Review launch…", "Review steps…") | Second is a secondary `.btn.wide` "Review judging steps in Operator" | Owner flow check |
+| 6 | Low | Accessibility | "Checking records and simulating…" was a `role=status` mounted with its text, which may not be announced | Always-mounted `role=status` `.note` | Source |
+| 7 | Low | Writing | Review showed the lowercase contract address | `getAddress` checksum | Source |
+| 8 | Low | Robustness | `separate()` threw a TypeError on a null Oracle record | Optional chaining. It still fails closed | Unit tests |
+| 9 | Low | UI | Inline `style={{scrollMarginTop:"160px"}}` | `.review-anchor` in `styles.css` | Review scrolled into view at both widths |
+
+Coverage: Accessibility checked (names, the checkbox row, live region, keyboard reach of the main action via operator e2e; no screen reader used). Layout checked (320/390/1440 overflow and first screen). Writing checked (labels, errors, consistent "Set judging terms" / "Open sales" terms). Typography checked by the probe (no new sizes; `.launch-steps` and `.hint` reuse existing sizes). Colors: no new colors, and the probe measured contrast of solid-background text; text over the WebGL canvas was not measured. UI checked (one primary per panel, disabled states explained).
+
+Not performed: VoiceOver/TalkBack, physical devices, native 200% zoom, a real wallet signature, and the full site.mjs run at 1440 (see above).
+
+Completion: complete for the stated scope, with the limitations above. The site rebuilt after the last source change.
+
 # Revision, 16 December 2026 (second round): reviewer findings
 
 Seven findings were reopened. Each one was first reproduced against the accepted export, using a scratch Playwright script (`test/scratch/repro.mjs`, not delivered). The setup: headless Chromium 1248 with SwiftShader WebGL, the root `dist/` served by `vite preview --outDir ../dist`, and live V4 reads from the public RPCs through this machine's proxy. Wallet states used an injected EIP-6963 fixture (account `0x1111…1111`, chain 1 or 8453). RPC failure was simulated by answering 503 to the manifest's RPC hosts. Then the cause was fixed, the site rebuilt, and the same script run again. Nothing was signed or sent. Answers to each finding are in `.imd-responses.json`.

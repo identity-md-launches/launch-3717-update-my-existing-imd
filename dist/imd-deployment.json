@@ -24,12 +24,12 @@
       "sha256": "539fbe7979670590fc02e0af12c00c22a36a84be01c898e981997bde3cffd4c4"
     },
     {
-      "path": "assets/index-Dcs4hR39.css",
-      "sha256": "4320db6485f07929f682160846ca6b4ce708f5bbc00ba5c0ff66f7b0fd615c64"
+      "path": "assets/index-D8EougOr.css",
+      "sha256": "f528408d351119f17f24981c566056f9c1877c6594fab0fe7946c7aecf86ae44"
     },
     {
-      "path": "assets/index-aBr2XauJ.js",
-      "sha256": "795b059851318c90c443be93170b39a90f5c2820c1708854528e96389ff5ea78"
+      "path": "assets/index-DPmoPLGE.js",
+      "sha256": "8a4ab7484c8abef31ac5a8083508936896e539b60c1e67c05f99cc3af7091863"
     },
     {
       "path": "assets/rolldown-runtime-BLXQ4ufn.js",
@@ -40,8 +40,8 @@
       "sha256": "1f1eb912e2efc74d1d508ea972c641b125054c3ffe3fd662a46cf006059c0ccc"
     },
     {
-      "path": "assets/vendor-J2pV5OGG.js",
-      "sha256": "1c6da58eb7e0696de3b63b7a940725ae27c1971e9afa063bc8e66f0be711ec28"
+      "path": "assets/vendor-BxGds-FD.js",
+      "sha256": "36f3866acdae15b9f9655fbecaa8de8892491981b923505913cd6369e4a8c12d"
     },
     {
       "path": "evidence/rehearsal-1c355ace.json",
@@ -261,7 +261,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "1d2a8f96751c52b532a58dea5f50c76da26fc4091d48ed1dceab8c35b5d57736"
+      "sha256": "5af693eed6d4f1c0229a7a3a25796b44b29f8778ad57ae605ea429f88b7e0e80"
     },
     {
       "path": "licenses/Apache-2.0.txt",
@@ -371,6 +371,7 @@
       "number": 26634925,
       "hash": "0x2b8f1850fb8b8fa4c57c8c79a43ab3c09cacc4a6a0109f1e882abf0d7054a67b"
     },
+    "launchPolicy": "v4-phased-20261217",
     "ready": false,
     "salesAuthorized": false,
     "serviceUrl": null,
@@ -451,7 +452,7 @@
         "label": "Judging terms set by the owner",
         "status": "missing",
         "evidence": "The V4 Oracle signer and rules hash are unset.",
-        "missing": "Review and set V4 terms only after all other checks are complete."
+        "missing": "Under the phased launch the owner sets the reviewed signer and rules hash in one transaction, then opens sales in a second. The live jury and Oracle checks above still come after the cutoff."
       }
     ]
   }

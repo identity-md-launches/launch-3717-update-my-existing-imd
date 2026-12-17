@@ -1,9 +1,6 @@
-// What this site lets a wallet send, and why purchases are closed.
-//
-// Buying needs all three: the contract says salesOpen(), every readiness gate in this release's record is
-// verified, and the owner has authorised sales for this release. The record is `release` in
-// imd-deployment.json, written at build time from deployment/readiness.json (made by service/).
-// Readiness alone never opens purchases.
+// The V4 phased policy reads owner approval from confirmed contract state.
+// The historic readiness record stays intact for disclosure and later judging checks.
+import { readyFor, staged, verifiedRecord } from "./launch";
 import type { TreeState } from "./chain";
 import REQUIRED from "./required-gates.json";
 
@@ -12,6 +9,7 @@ export const REQUIRED_GATES: readonly string[] = REQUIRED;
 
 export interface Gate { id: string; label: string; status: "verified" | "unverified" | "missing"; evidence: string | null; missing: string | null }
 export interface ReleaseRecord {
+  launchPolicy?: string;
   releasedAt: string;
   checkedAt: string;
   block: { number: number; hash: string } | null;
@@ -53,21 +51,30 @@ export function termsProblems(r?: ReleaseRecord): string[] {
   return releaseProblems(r).filter((p) => p !== "gate onchain-terms is not verified with evidence");
 }
 
-export function purchasesAllowed(r?: ReleaseRecord): boolean {
+export function purchasesAllowed(r?: ReleaseRecord, t?: Partial<TreeState> | null): boolean {
+  if (staged(r)) return readyFor(r,t,"buy");
   return !!r && r.ready === true && r.salesAuthorized === true && releaseProblems(r).length === 0;
 }
 
-export function canDispatch(functionName: string, fixture = false, release?: ReleaseRecord): boolean {
+export function canDispatch(functionName: string, fixture = false, release?: ReleaseRecord, tree?: Partial<TreeState> | null): boolean {
   if (fixture || !enabledActions.has(functionName)) return false;
+  if (staged(release) && ["openSales","setJudgingTerms","buy"].includes(functionName)) return readyFor(release,tree,functionName);
   if (functionName === "buy" || functionName === "openSales") return purchasesAllowed(release);
   if (functionName === "setJudgingTerms") return termsProblems(release).length === 0;
   return true;
 }
 
 /** One sentence on why buying is off, from the live contract state and this release's record. Null when it is on. */
-export function closedReason(t: Pick<TreeState, "salesOpened" | "salesOpen" | "blockTime" | "deadline"> | null, release?: ReleaseRecord): string | null {
+export function closedReason(t: (Partial<TreeState> & Pick<TreeState, "salesOpened" | "salesOpen" | "blockTime" | "deadline">) | null, release?: ReleaseRecord): string | null {
   if (!t) return "Sales status is unavailable until the contract is read.";
   if (t.blockTime >= t.deadline) return "Sales ended at 2027-01-01 00:00 UTC.";
+  if(staged(release)){
+    if(!verifiedRecord(release))return "Purchases disabled. The release evidence is incomplete.";
+    if(readyFor(release,t,"buy"))return null;
+    if(readyFor(release,t,"setJudgingTerms"))return "Sales closed. Waiting for the owner to set judging terms.";
+    if(readyFor(release,t,"openSales"))return "Judging terms match. Waiting for the owner to open sales.";
+    return "Purchases disabled. V4 readiness checks are still open because the live settings could not be verified.";
+  }
   const left = openGates(release).length;
   if (!purchasesAllowed(release)) {
     const known = (release?.gates ?? []).filter((g) => REQUIRED_GATES.includes(g.id) && g.status === "verified" && !!g.evidence).length;

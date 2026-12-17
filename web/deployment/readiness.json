@@ -5,6 +5,7 @@
     "number": 26634925,
     "hash": "0x2b8f1850fb8b8fa4c57c8c79a43ab3c09cacc4a6a0109f1e882abf0d7054a67b"
   },
+  "launchPolicy": "v4-phased-20261217",
   "ready": false,
   "salesAuthorized": false,
   "serviceUrl": null,
@@ -85,7 +86,7 @@
       "label": "Judging terms set by the owner",
       "status": "missing",
       "evidence": "The V4 Oracle signer and rules hash are unset.",
-      "missing": "Review and set V4 terms only after all other checks are complete."
+      "missing": "Under the phased launch the owner sets the reviewed signer and rules hash in one transaction, then opens sales in a second. The live jury and Oracle checks above still come after the cutoff."
     }
   ]
 }

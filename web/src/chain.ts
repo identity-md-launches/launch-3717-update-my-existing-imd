@@ -7,6 +7,8 @@ import {
 import { CONFIRMATIONS, PAGE_SIZE, type Runtime } from "./config";
 import { formatEth, ZERO } from "./lib";
 import pinned from "./v4-build.json";
+import { checkSources, fixedArgs, staged, V4 } from "./launch";
+import { encodeFunctionData } from "viem";
 import { canDispatch } from "./release";
 
 export function makePublicClient(rt: Runtime): PublicClient {
@@ -184,8 +186,20 @@ export async function sendTx(
   client: PublicClient, wallet: WalletClient, rt: Runtime, req: TxRequest, onPhase: (p: TxPhase) => void,
   canSign: () => boolean = () => true,
 ): Promise<TransactionReceipt | null> {
-  if (!canDispatch(req.functionName, false, rt.manifest.release)) throw new Error("This site does not send that transaction.");
   const account = wallet.account!;
+  const stagedAction=staged(rt.manifest.release) && ["setJudgingTerms","openSales","buy"].includes(req.functionName);
+  const state=stagedAction ? await readTree(client,rt) : null;
+  if (!canDispatch(req.functionName, false, rt.manifest.release,state)) throw new Error("Transaction blocked by the current contract state or release checks.");
+  if(stagedAction){
+    if(rt.address.toLowerCase()!==V4 || rt.chain.id!==1 || await client.getChainId()!==1 || await wallet.getChainId()!==1)
+      throw Error("Use Ethereum mainnet and the verified V4 contract.");
+    if(req.functionName!=="buy"){
+      if(account.address.toLowerCase()!==pinned.owner.toLowerCase() || (req.value??0n)!==0n) throw Error("Owner only, zero ETH.");
+      const call=(args:readonly unknown[])=>encodeFunctionData({abi:rt.abi,functionName:req.functionName,args});
+      if(call(req.args??[])!==call(req.functionName==="setJudgingTerms"?fixedArgs(rt.abi):[])) throw Error("Unexpected launch arguments.");
+      await checkSources();
+    }
+  }
   onPhase({ phase: "simulating", label: req.label });
   const { request } = await client.simulateContract({
     address: rt.address, abi: rt.abi, functionName: req.functionName, args: req.args ?? [], value: req.value, account, chain: rt.chain,

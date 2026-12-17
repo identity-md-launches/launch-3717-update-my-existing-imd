@@ -2,6 +2,7 @@
 // from chain state. Eligibility is derived by simulating from the caller with the verified ABI: a call the
 // deployed code refuses with Unauthorized is shown as owner-only, never promised as permissionless.
 import { type Abi, type AbiFunction, type AbiParameter, type Address, type PublicClient } from "viem";
+import {staged, readyFor, fixedArgs} from "../launch";
 import type { Runtime } from "../config";
 import type { TreeState } from "../chain";
 import { formatEth, ZERO, ZERO32 } from "../lib";
@@ -42,7 +43,8 @@ export function ownerSteps(rt: Runtime, t: TreeState, c: StepContext): Step[] {
   const isOwner = !!c.caller && c.caller.toLowerCase() === t.owner.toLowerCase();
   const owner: Pre = { ok: isOwner, text: c.caller ? (isOwner ? "Connected wallet is the owner" : `Owner-only: connected ${c.caller} is not ${t.owner}`) : `Owner-only: connect ${t.owner}` };
   // setJudgingTerms stores the signer and panel numbers; rulesHash is fixed later, by openSales.
-  const termsSet = t.oracleSigner !== ZERO || t.rulesHash !== ZERO32;
+  const phased=staged(c.release);
+  const termsSet = phased ? readyFor(c.release,t,"openSales") || t.salesOpened : t.oracleSigner !== ZERO && t.rulesHash !== ZERO32;
   const afterCutoff = t.blockTime >= t.deadline;
   const active = t.attempts.find((a) => a.id === Number(t.activeAttempt));
   const bound = !!active && !/^0x0+$/.test(active.goalId);
@@ -53,17 +55,19 @@ export function ownerSteps(rt: Runtime, t: TreeState, c: StepContext): Step[] {
     argValues, pre, state: done ? "done" : pre.every((p) => p.ok) ? "ready" : "blocked", note,
   });
   return [
-    mk(1, "freeze", "Freeze judging terms", "setJudgingTerms", c.termsArgs ?? undefined, [
+    mk(1, "freeze", phased?"Set judging terms":"Freeze judging terms", "setJudgingTerms", phased?fixedArgs(rt.abi):c.termsArgs ?? undefined, phased ? [
+      owner, {ok:readyFor(c.release,t,"setJudgingTerms"), text:termsSet?"Reviewed V4 configuration set":"Requires verified V4, empty terms and time before cutoff."}
+    ] : [
       owner, { ok: !t.salesOpened, text: t.salesOpened ? "Sales already opened: terms are frozen" : "Sales not opened yet" },
       { ok: !!c.termsArgs, text: c.termsArgs ? "Validated owner proposal imported (owner.mjs setupProposals)" : "Import the operator's unsigned setJudgingTerms proposal" },
       // Its own postcondition (gate onchain-terms: the rulesHash this call writes) cannot be a precondition.
       (() => { const n = termsProblems(c.release).length; return { ok: n === 0, text: n ? `${n} release preconditions open besides onchain-terms (including signer, panel and public access checks)` : gates ? "Every release gate except onchain-terms, which this call sets, is verified" : "All release gates verified" }; })(),
-    ], t.salesOpened, "Repeatable until openSales; the signer and panel numbers become permanent at openSales."),
+    ], phased?termsSet:t.salesOpened, "Review the signer and rules. They become permanent when sales open."),
     mk(2, "open", "Open sales after acceptance", "openSales", [], [
       owner, { ok: termsSet, text: termsSet ? `Terms set (signer ${t.oracleSigner})` : "Terms not set: no oracle signer" },
       { ok: !t.salesOpened, text: t.salesOpened ? "Already open" : "Not yet opened" },
       { ok: !afterCutoff, text: afterCutoff ? "Cutoff passed" : "Before the 2027-01-01 00:00 UTC cutoff" },
-      { ok: purchasesAllowed(c.release), text: purchasesAllowed(c.release) ? "Release accepted and owner authorised sales" : "Release gates open or owner has not authorised sales" },
+      { ok: phased?readyFor(c.release,t,"openSales"):purchasesAllowed(c.release), text: phased?"Requires exact on-chain V4 rules, signer and thresholds. Only your signed transaction opens sales.": purchasesAllowed(c.release) ? "Release accepted and owner authorised sales" : "Release gates open or owner has not authorised sales" },
     ], t.salesOpened, "IRREVERSIBLE: opens real-ETH sales and freezes the terms."),
     mk(3, "goal", "Launch the 50-item judging Goal", undefined, undefined, [
       { ok: afterCutoff, text: afterCutoff ? "Cutoff passed" : "Waiting for 2027-01-01 00:00 UTC" },
@@ -98,7 +102,7 @@ export function ownerSteps(rt: Runtime, t: TreeState, c: StepContext): Step[] {
     ], t.settled, "Anyone may deliver a verified result; the contract checks it again."),
     mk(8, "claim", "Claim for eligible wallets", "claim", [], [
       { ok: t.settled, text: t.settled ? "Settled" : "Not settled" },
-      { ok: (c.claimable ?? 0n) > 0n, text: c.claimable == null ? "Connect a wallet to read its claimable balance" : c.claimable > 0n ? `Connected wallet can claim ${formatEth(c.claimable, 18)} ETH (all its wins together)` : "Connected wallet has nothing to claim" },
+      { ok: (c.claimable ?? 0n) > 0n, text: c.claimable == null ? "Connect a wallet to read its claimable balance" : c.claimable > 0n ? `Connected wallet can claim ${formatEth(c.claimable, 18)} (all its wins together)` : "Connected wallet has nothing to claim" },
     ], false, "One claim pays every win and referral credit of the wallet."),
   ];
 }
